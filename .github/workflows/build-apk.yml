@@ -51,8 +51,8 @@ jobs:
         run: |
           mkdir -p assets && cp brand/logo.png assets/logo.png
           npx @capacitor/assets generate --android \
-            --iconBackgroundColor '${{ steps.brand.outputs.primary }}' \
-            --iconBackgroundColorDark '${{ steps.brand.outputs.primary }}' \
+            --iconBackgroundColor '${{ steps.brand.outputs.iconBg }}' \
+            --iconBackgroundColorDark '${{ steps.brand.outputs.iconBg }}' \
             --splashBackgroundColor '${{ steps.brand.outputs.splash }}' \
             --splashBackgroundColorDark '${{ steps.brand.outputs.splashDark }}'
 
