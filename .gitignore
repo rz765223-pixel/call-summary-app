@@ -1,0 +1,7 @@
+node_modules/
+android/
+ios/
+assets/
+*.apk
+*.jks
+!brand/release.jks.enc

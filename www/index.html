@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>סיכומי שיחות</title>
+<script src="version.js"></script>
+<style>
+:root{--head:#1f6f5c;--card:#ffffff;--acc:#1f6f5c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--card);font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif;color:#1d1d1b;overscroll-behavior:none}
+#top{position:fixed;top:0;left:0;right:0;height:var(--safe-area-inset-top,env(safe-area-inset-top));background:var(--head);z-index:2}
+#bot{position:fixed;bottom:0;left:0;right:0;height:var(--safe-area-inset-bottom,env(safe-area-inset-bottom));background:var(--card);z-index:2}
+#ui{position:fixed;top:var(--safe-area-inset-top,env(safe-area-inset-top));bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom));left:var(--safe-area-inset-left,env(safe-area-inset-left));right:var(--safe-area-inset-right,env(safe-area-inset-right));width:calc(100% - var(--safe-area-inset-left,env(safe-area-inset-left)) - var(--safe-area-inset-right,env(safe-area-inset-right)));height:calc(100% - var(--safe-area-inset-top,env(safe-area-inset-top)) - var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));border:0;display:none;background:var(--card)}
+.scr{position:fixed;inset:0;padding:calc(24px + var(--safe-area-inset-top,env(safe-area-inset-top))) 22px calc(24px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));display:none;flex-direction:column;align-items:center;justify-content:center;background:#f6f6f4;overflow:auto;z-index:3}
+.scr.on{display:flex}
+.box{width:100%;max-width:440px;background:#fff;border-radius:22px;padding:22px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+h1{font-size:22px;margin:0 0 6px}
+p{margin:6px 0;color:#55554f;font-size:15px}
+label{display:block;font-size:14px;color:#6b6b66;margin:14px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:15px;padding:12px;border:1px solid #dcdbd5;border-radius:12px;background:#fff;color:#1d1d1b;direction:ltr;text-align:left}
+textarea{min-height:70px;resize:vertical}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16px;min-height:48px;cursor:pointer}
+.pri{background:var(--acc);color:#fff;width:100%;margin-top:18px}
+.sec{background:#efeee9;color:#1d1d1b}
+.row{display:flex;gap:8px;margin-top:12px}
+.row button{flex:1}
+.err{background:#f8ebe7;color:#a5442f;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px;display:none}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid #e3e2dd;border-top-color:var(--acc);animation:sp 0.9s linear infinite;margin:18px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+#logoL{width:84px;height:84px;border-radius:22px;object-fit:contain;background:#fff;display:none;margin:0 auto 10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));z-index:5;display:none;align-items:center;gap:10px;background:#1d1d1b;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:520px;margin:0 auto}
+#toast span{flex:1;font-size:14px}
+#toast button{min-height:38px;padding:6px 12px;background:#fff;color:#1d1d1b}
+#toast .x{background:none;color:#fff;padding:6px 8px}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 0;border-bottom:1px solid #eeede8}
+.kv b{font-weight:600}
+.kv span{direction:ltr;color:#6b6b66;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.hint{font-size:13px;color:#8a8983;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="top"></div><div id="bot"></div>
+<iframe id="ui" title="אפליקציה"></iframe>
+
+<!-- מסך חיבור (פעם אחת) -->
+<div class="scr" id="sConnect"><div class="box">
+  <h1>חיבור לגיליון</h1>
+  <p>פעם אחת בלבד: מדביקים את כתובת הסקריפט ואת המפתח, והאפליקציה זוכרת אותם.</p>
+  <label for="iUrl">כתובת (נגמרת ב-/exec)</label>
+  <textarea id="iUrl" placeholder="https://script.google.com/macros/s/…/exec"></textarea>
+  <label for="iKey">מפתח</label>
+  <input id="iKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="64 תווים">
+  <div class="err" id="cErr"></div>
+  <button class="pri" id="bConnect" onclick="doConnect()">חיבור</button>
+  <p class="hint">המפתח נוצר בעורך הסקריפט: בוחרים את הפונקציה createAppKey ולוחצים "הפעלה".</p>
+</div></div>
+
+<!-- טעינה -->
+<div class="scr" id="sLoad"><div class="box" style="text-align:center">
+  <img id="logoL" alt="">
+  <h1 id="nameL">סיכומי שיחות</h1>
+  <div class="spin"></div>
+  <p id="loadMsg">טוען…</p>
+</div></div>
+
+<!-- שגיאה -->
+<div class="scr" id="sErr"><div class="box">
+  <h1>אין חיבור כרגע</h1>
+  <p id="errMsg"></p>
+  <div class="row"><button class="pri" style="margin:0" onclick="start()">לנסות שוב</button></div>
+  <div class="row"><button class="sec" onclick="showSettings()">הגדרות חיבור</button></div>
+</div></div>
+
+<!-- הגדרות האפליקציה -->
+<div class="scr" id="sSet"><div class="box">
+  <h1>הגדרות האפליקציה</h1>
+  <div class="kv"><b>גרסת אפליקציה</b><span id="vApp"></span></div>
+  <div class="kv"><b>גרסת שרת</b><span id="vSrv">–</span></div>
+  <div class="kv"><b>כתובת</b><span id="vUrl">–</span></div>
+  <div class="err" id="sMsg" style="background:#e7f2ee;color:#1f6f5c"></div>
+  <div class="row"><button class="sec" onclick="checkUpdate(true)">בדיקת עדכון</button><button class="sec" onclick="reloadUi()">רענון מסכים</button></div>
+  <div class="row"><button class="sec" style="color:#a5442f" onclick="disconnect()">ניתוק המכשיר</button></div>
+  <button class="pri" onclick="closeSettings()">חזרה</button>
+</div></div>
+
+<div id="toast"><span id="tMsg"></span><button id="tBtn"></button><button class="x" onclick="hideToast()" aria-label="סגירה">✕</button></div>
+
+<script>
+/* ============ אפליקציית האנדרואיד: מעטפת שמחברת את המסכים הקיימים לסקריפט ============ */
+var INFO = window.APP_INFO || { version: '0.0.0', name: 'סיכומי שיחות' };
+var CONN = load('cs_conn');          // { u: כתובת, k: מפתח }
+var HELLO = load('cs_hello') || {};  // מיתוג ופרטי שרת אחרונים
+var frame = document.getElementById('ui');
+var Cap = window.Capacitor && window.Capacitor.Plugins || {};
+
+function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+function save(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function $(id){ return document.getElementById(id); }
+function screen(id){ ['sConnect','sLoad','sErr','sSet'].forEach(function(s){ $(s).classList.toggle('on', s===id); }); }
+
+/* ---------- קריאה לסקריפט ---------- */
+function rawCall(fn, args, conn){
+  conn = conn || CONN;
+  var ctrl = new AbortController(), t = setTimeout(function(){ ctrl.abort(); }, 90000);
+  return fetch(conn.u, {
+    method: 'POST', redirect: 'follow', signal: ctrl.signal,
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ k: conn.k, fn: fn, args: args || [] })
+  }).then(function(res){ return res.text().then(function(txt){
+    clearTimeout(t);
+    var j; try{ j = JSON.parse(txt); }catch(e){
+      throw new Error(res.ok ? 'הכתובת לא מחזירה תשובה של האפליקציה. צריך לבדוק שהפריסה מוגדרת "כל אחד" ושזו הכתובת הנכונה.' : 'שגיאת רשת ' + res.status);
+    }
+    if(!j.ok){ var er = new Error(j.err || 'שגיאה'); er.auth = !!j.auth; throw er; }
+    return j.r;
+  }); }, function(e){
+    clearTimeout(t);
+    throw new Error(e && e.name === 'AbortError' ? 'השרת לא ענה בזמן.' : 'אין חיבור לאינטרנט, או שהכתובת שגויה.');
+  });
+}
+window.appCall = function(fn, args){
+  return rawCall(fn, args).catch(function(e){ if(e.auth) needConnect(e.message); throw e; });
+};
+
+/* ---------- פתיחת קישורים (טלפון, וואטסאפ, מייל, מפות) באפליקציה המתאימה ---------- */
+window.appOpen = function(u){
+  if(!u) return;
+  var a = document.createElement('a'); a.href = u; a.target = '_top'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+window.appBrand = function(b){ HELLO.brand = b; save('cs_hello', HELLO); paintLoad(); };
+window.appSettings = function(){ showSettings(); };
+
+/* ---------- הקוד שנכנס לתוך המסכים: מחליף את google.script.run ---------- */
+function shim(){
+  var P = parent;
+  function runner(ok, fail, uo){
+    return new Proxy({}, { get: function(_, n){
+      if(n === 'withSuccessHandler') return function(f){ return runner(f, fail, uo); };
+      if(n === 'withFailureHandler') return function(f){ return runner(ok, f, uo); };
+      if(n === 'withUserObject') return function(o){ return runner(ok, fail, o); };
+      if(typeof n !== 'string') return undefined;
+      return function(){
+        var a = Array.prototype.slice.call(arguments);
+        P.appCall(n, a).then(function(r){ if(ok) ok(r, uo); }, function(e){
+          var er = new Error(e && e.message || String(e));
+          if(fail) fail(er, uo); else console.error(er);
+        });
+      };
+    }});
+  }
+  window.google = { script: {
+    run: runner(null, null, undefined),
+    host: { close: function(){}, setHeight: function(){}, setWidth: function(){}, editor: { focus: function(){} } },
+    url: { getLocation: function(cb){ cb({ hash: '', parameter: {}, parameters: {} }); } }
+  }};
+  window.open = function(u){ P.appOpen(u); return null; };
+  window.AppBridge = { brand: function(b){ P.appBrand(b); }, settings: function(){ P.appSettings(); }, version: P.INFO.version };
+  // כל קישור חיצוני נפתח באפליקציה שמתאימה לו
+  document.addEventListener('click', function(ev){
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href]'); if(!a) return;
+    var h = a.getAttribute('href') || '';
+    if(!h || h.charAt(0) === '#' || /^javascript:/i.test(h)) return;
+    ev.preventDefault(); P.appOpen(a.href);
+  }, true);
+}
+
+function mountUi(html){
+  var tag = '<script>(' + shim.toString() + ')();<\/script>';
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function(m){ return m + tag; }) : tag + html;
+  frame.srcdoc = html;
+  frame.style.display = 'block';
+  screen(null);
+}
+
+/* ---------- הפעלה ---------- */
+function start(){
+  if(!CONN){ needConnect(); return; }
+  var cached = localStorage.getItem('cs_ui');
+  paintLoad();
+  if(cached){ mountUi(cached); refreshUi(false); }
+  else { screen('sLoad'); refreshUi(true); }
+  rawCall("__hello").then(function(h){ HELLO = h; save('cs_hello', h); paintLoad(); checkUpdate(false); }, function(){});
+}
+
+function refreshUi(mount){
+  return window.appCall('__ui').then(function(r){
+    var old = localStorage.getItem('cs_uiv');
+    try{ localStorage.setItem('cs_ui', r.html); localStorage.setItem('cs_uiv', r.v); }catch(e){}
+    if(mount) mountUi(r.html);
+    else if(old && old !== r.v) toast('המסכים עודכנו', 'לטעון עכשיו', function(){ mountUi(r.html); });
+  }, function(e){
+    if(mount && !e.auth){ $('errMsg').textContent = e.message; screen('sErr'); }
+  });
+}
+function reloadUi(){ closeSettings(); screen('sLoad'); refreshUi(true); }
+
+function paintLoad(){
+  var b = HELLO.brand || {};
+  $('nameL').textContent = b.name || INFO.name || 'סיכומי שיחות';
+  var l = $('logoL'); if(b.logo){ l.src = b.logo; l.style.display = 'block'; } else l.style.display = 'none';
+  if(b.p) document.documentElement.style.setProperty('--acc', b.p);
+}
+
+/* ---------- חיבור ---------- */
+function needConnect(msg){
+  frame.style.display = 'none';
+  if(CONN) $('iUrl').value = CONN.u;
+  var e = $('cErr'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none';
+  screen('sConnect');
+}
+function doConnect(){
+  var raw = $('iUrl').value + ' ' + $('iKey').value;
+  var u = (raw.match(/https:\/\/script\.google\.com\/[^\s"']+\/exec/) || [])[0];
+  var k = (raw.match(/\b[0-9a-f]{64}\b/i) || [])[0];
+  var e = $('cErr');
+  if(!u){ e.textContent = 'הכתובת צריכה להתחיל ב-https://script.google.com ולהיגמר ב-/exec'; e.style.display = 'block'; return; }
+  if(!k){ e.textContent = 'המפתח צריך להיות באורך 64 תווים (אותיות a-f ומספרים).'; e.style.display = 'block'; return; }
+  var b = $('bConnect'); b.disabled = true; b.textContent = 'בודק…'; e.style.display = 'none';
+  var c = { u: u, k: k.toLowerCase() };
+  rawCall("__hello", [], c).then(function(h){
+    CONN = c; save('cs_conn', c); HELLO = h; save('cs_hello', h);
+    localStorage.removeItem('cs_ui'); localStorage.removeItem('cs_uiv');
+    b.disabled = false; b.textContent = 'חיבור'; start();
+  }, function(err){
+    b.disabled = false; b.textContent = 'חיבור';
+    e.textContent = err.message; e.style.display = 'block';
+  });
+}
+function disconnect(){
+  if(!confirm('לנתק את המכשיר? צריך יהיה מפתח כדי לחבר שוב.')) return;
+  ['cs_conn','cs_ui','cs_uiv','cs_hello'].forEach(function(k){ localStorage.removeItem(k); });
+  CONN = null; HELLO = {}; frame.srcdoc = ''; needConnect();
+}
+
+/* ---------- הגדרות ---------- */
+var BEFORE_SET = null;
+function showSettings(){
+  BEFORE_SET = frame.style.display === 'block' ? 'ui' : ($('sErr').classList.contains('on') ? 'sErr' : null);
+  $('vApp').textContent = INFO.version;
+  $('vSrv').textContent = HELLO.server || '–';
+  $('vUrl').textContent = CONN ? CONN.u.replace('https://script.google.com/macros/s/','…/').slice(0,40) : '–';
+  $('sMsg').style.display = 'none';
+  screen('sSet');
+}
+function closeSettings(){ if(BEFORE_SET === 'sErr') screen('sErr'); else screen(null); }
+
+/* ---------- עדכון גרסה ---------- */
+function newer(a, b){ // האם a חדשה מ-b
+  a = String(a).replace(/^v/,'').split('.').map(Number); b = String(b).replace(/^v/,'').split('.').map(Number);
+  for(var i=0;i<3;i++){ if((a[i]||0) > (b[i]||0)) return true; if((a[i]||0) < (b[i]||0)) return false; }
+  return false;
+}
+function checkUpdate(manual){
+  var url = HELLO.updateUrl;
+  var msg = function(t){ if(manual){ $('sMsg').textContent = t; $('sMsg').style.display = 'block'; } };
+  if(!url){ msg('לא הוגדרה כתובת לבדיקת עדכונים.'); return; }
+  var last = +localStorage.getItem('cs_updt') || 0;
+  if(!manual && Date.now() - last < 6*3600*1000) return;
+  localStorage.setItem('cs_updt', Date.now());
+  fetch(url, { headers: { 'Accept': 'application/vnd.github+json' } }).then(function(r){ return r.json(); }).then(function(j){
+    var ver = j.version || j.tag_name || '';
+    var apk = j.url || ((j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name); })[0] || {}).browser_download_url || j.html_url;
+    if(ver && newer(ver, INFO.version)){
+      msg('יש גרסה חדשה: ' + ver);
+      toast('יש גרסה חדשה לאפליקציה (' + String(ver).replace(/^v/,'') + ')', 'הורדה', function(){ appOpen(apk); });
+    } else msg('האפליקציה מעודכנת.');
+  }).catch(function(){ msg('לא הצלחתי לבדוק עדכון כרגע.'); });
+}
+
+/* ---------- הודעה קטנה ---------- */
+function toast(t, btn, fn){
+  $('tMsg').textContent = t; var b = $('tBtn'); b.textContent = btn;
+  b.onclick = function(){ hideToast(); fn(); };
+  $('toast').style.display = 'flex';
+}
+function hideToast(){ $('toast').style.display = 'none'; }
+
+/* ---------- צבעי שורת המצב לפי המסך ---------- */
+function lum(c){
+  var m = String(c).match(/\d+(\.\d+)?/g); if(!m) { c = String(c).replace('#',''); if(c.length!==6) return 1; m=[parseInt(c.substr(0,2),16),parseInt(c.substr(2,2),16),parseInt(c.substr(4,2),16)]; }
+  return (0.299*m[0] + 0.587*m[1] + 0.114*m[2]) / 255;
+}
+var LAST_BARS = '';
+function syncBars(){
+  try{
+    var d = frame.contentDocument; if(!d || frame.style.display !== 'block') return;
+    var cs = d.defaultView.getComputedStyle(d.documentElement);
+    var head = cs.getPropertyValue('--head').trim(), card = cs.getPropertyValue('--card').trim();
+    if(!head) return;
+    var key = head + '|' + card; if(key === LAST_BARS) return; LAST_BARS = key;
+    var hd = d.createElement('div'); hd.style.color = head; d.body.appendChild(hd); var hc = d.defaultView.getComputedStyle(hd).color; hd.remove();
+    $('top').style.background = head; $('bot').style.background = card || '#fff';
+    document.documentElement.style.setProperty('--card', card || '#fff');
+    if(Cap.SystemBars){
+      Cap.SystemBars.setStyle({ style: lum(hc) < 0.6 ? 'DARK' : 'LIGHT', bar: 'StatusBar' });
+      Cap.SystemBars.setStyle({ style: lum(card) < 0.5 ? 'DARK' : 'LIGHT', bar: 'NavigationBar' });
+    }
+  }catch(e){}
+}
+setInterval(syncBars, 700);
+
+/* ---------- כפתור "חזרה" של אנדרואיד וחזרה לאפליקציה ---------- */
+var HIDDEN_AT = 0;
+if(Cap.App){
+  Cap.App.addListener('backButton', function(){
+    if($('sSet').classList.contains('on')){ closeSettings(); return; }
+    var w = frame.contentWindow, d = frame.contentDocument;
+    try{
+      if(d.querySelector('#brSheet .sheet')){ w.closeBrand(); return; }
+      if(d.querySelector('#sheet .sheet')){ w.closeSheet(); return; }
+      if(w.EDIT){ w.EDIT = null; w.render(); return; }
+      if(w.VIEW && w.VIEW !== 'tasks'){ w.show('tasks'); return; }
+    }catch(e){}
+    Cap.App.minimizeApp();
+  });
+  Cap.App.addListener('pause', function(){ HIDDEN_AT = Date.now(); });
+  Cap.App.addListener('resume', function(){
+    // חזרה אחרי יותר מדקה – מרעננים את הנתונים
+    if(HIDDEN_AT && Date.now() - HIDDEN_AT > 60000){ try{ frame.contentWindow.load(); }catch(e){} }
+  });
+}
+
+start();
+</script>
+</body>
+</html>

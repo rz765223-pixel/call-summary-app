@@ -1,0 +1,93 @@
+name: בניית APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['www/**', 'brand/**', 'package.json', 'scripts/**', '.github/workflows/build-apk.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: בדיקת מפתח החתימה
+        env:
+          PW: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "::error::חסר הסוד SIGNING_PASSWORD. ראו README, סעיף 'מפתח חתימה'."
+            exit 1
+          fi
+
+      - name: התקנה
+        run: npm install --no-audit --no-fund
+
+      - name: מיתוג וגרסה מתוך brand/app.json
+        id: brand
+        run: node scripts/prepare.mjs
+
+      - name: יצירת פרויקט אנדרואיד
+        run: npx cap add android && npx cap sync android
+
+      - name: אייקון ומסך פתיחה מהלוגו
+        run: |
+          mkdir -p assets && cp brand/logo.png assets/logo.png
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '${{ steps.brand.outputs.primary }}' \
+            --iconBackgroundColorDark '${{ steps.brand.outputs.primary }}' \
+            --splashBackgroundColor '${{ steps.brand.outputs.splash }}' \
+            --splashBackgroundColorDark '${{ steps.brand.outputs.splashDark }}'
+
+      - name: מספר גרסה
+        run: |
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"${{ steps.brand.outputs.version }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      - name: בנייה
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: חתימה
+        env:
+          KS_PASS: ${{ secrets.SIGNING_PASSWORD }}
+          KS_ALIAS: app
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in brand/release.jks.enc -out release.jks -pass env:KS_PASS
+          BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)"
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --out app.apk aligned.apk
+          "$BT/apksigner" verify app.apk
+          rm -f release.jks
+          mv app.apk "call-summary-${{ steps.brand.outputs.version }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ steps.brand.outputs.version }}-${{ github.run_number }}
+          path: "*.apk"
+
+      - name: פרסום גרסה (Release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.brand.outputs.version }}
+          name: ${{ steps.brand.outputs.name }} ${{ steps.brand.outputs.version }}
+          body: "בנייה מספר ${{ github.run_number }}. מורידים את קובץ ה-APK ומתקינים."
+          files: "*.apk"
+          make_latest: true

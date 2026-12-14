@@ -1,0 +1,15 @@
+{
+  "appId": "com.aibiz.callsummary",
+  "appName": "סיכומי שיחות",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#1f6f5c"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
