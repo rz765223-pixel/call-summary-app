@@ -75,7 +75,7 @@ jobs:
           "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           "$BT/apksigner" sign --ks release.jks --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --out app.apk aligned.apk
           "$BT/apksigner" verify app.apk
-          rm -f release.jks
+          rm -f release.jks aligned.apk
           mv app.apk "call-summary-${{ steps.brand.outputs.version }}.apk"
 
       - uses: actions/upload-artifact@v5
