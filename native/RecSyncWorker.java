@@ -8,7 +8,7 @@ import androidx.work.WorkerParameters;
 public class RecSyncWorker extends Worker {
     public RecSyncWorker(@NonNull Context c, @NonNull WorkerParameters p) { super(c, p); }
     @NonNull @Override public Result doWork() {
-        try { RecSyncCore.run(getApplicationContext()); } catch (Exception ignored) { }
+        try { RecSyncCore.runAll(getApplicationContext()); } catch (Exception ignored) { }
         return Result.success();
     }
 }

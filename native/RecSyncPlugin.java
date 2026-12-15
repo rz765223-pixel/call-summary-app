@@ -31,13 +31,15 @@ import org.json.JSONObject;
 import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(name = "RecSync", permissions = {
-    @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG })
+    @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG }),
+    @Permission(alias = "notif", strings = { "android.permission.POST_NOTIFICATIONS" })
 })
 public class RecSyncPlugin extends Plugin {
 
     @Override public void load() {
         // בכל פתיחה של האפליקציה: אם ההעלאה פעילה – בדיקה מיידית
-        if (RecSyncCore.prefs(getContext()).getBoolean("enabled", false)) { schedule(getContext()); now(getContext()); }
+        android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
+        if (p.getBoolean("enabled", false) || p.getBoolean("notify", false)) { schedule(getContext()); now(getContext()); }
     }
 
     static Constraints net() { return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(); }
@@ -102,9 +104,25 @@ public class RecSyncPlugin extends Plugin {
         }
         ed.apply();
         if (on) { schedule(getContext()); now(getContext()); }
-        else { WorkManager.getInstance(getContext()).cancelUniqueWork("recsync"); }
+        else if (!p.getBoolean("notify", false)) { WorkManager.getInstance(getContext()).cancelUniqueWork("recsync"); }
         resolveStatus(call);
     }
+
+    /** התראות בסיום שיחה: הפעלה (כולל בקשת הרשאת התראות באנדרואיד 13+) או כיבוי */
+    @PluginMethod public void setNotify(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
+        p.edit().putBoolean("notify", on).apply();
+        if (on) {
+            schedule(getContext());
+            if (android.os.Build.VERSION.SDK_INT >= 33 && getPermissionState("notif") != PermissionState.GRANTED) {
+                requestPermissionForAlias("notif", call, "notifDone"); return;
+            }
+        } else if (!p.getBoolean("enabled", false)) WorkManager.getInstance(getContext()).cancelUniqueWork("recsync");
+        resolveStatus(call);
+    }
+
+    @PermissionCallback private void notifDone(PluginCall call) { resolveStatus(call); }
 
     @PluginMethod public void syncNow(PluginCall call) {
         now(getContext());

@@ -3,7 +3,13 @@ package __PKG__;
 import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.CallLog;
@@ -55,6 +61,8 @@ public class RecSyncCore {
             o.put("lastMsg", p.getString("lastMsg", ""));
             o.put("count", p.getInt("count", 0));
             o.put("since", p.getLong("since", 0));
+            o.put("notify", p.getBoolean("notify", false));
+            o.put("notifyPerm", Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED);
         } catch (Exception ignored) { }
         return o;
     }
@@ -63,7 +71,53 @@ public class RecSyncCore {
         prefs(c).edit().putLong("lastRun", System.currentTimeMillis()).putString("lastMsg", msg).apply();
     }
 
-    /** ריצה אחת: מעלה עד MAX_PER_RUN הקלטות חדשות. מחזיר כמה הועלו. */
+    /** ריצה אחת ברקע: העלאת הקלטות (אם פעילה) ואז התראות על שיחות שסוכמו (אם פעילות). */
+    static void runAll(Context c) {
+        try { run(c); } catch (Exception ignored) { }
+        try { news(c); } catch (Exception ignored) { }
+    }
+
+    /** שואל את השרת אילו שיחות סוכמו מאז הפעם הקודמת, ומציג התראה לכל אחת */
+    static void news(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", null), key = p.getString("key", null);
+        if (!p.getBoolean("notify", false) || url == null || key == null) return;
+        long since = p.getLong("newsSince", 0);
+        JSONObject req = new JSONObject();
+        JSONArray args = new JSONArray(); args.put(since);
+        req.put("k", key); req.put("fn", "appCallNews"); req.put("args", args);
+        JSONObject res = post(url, req.toString());
+        if (!res.optBoolean("ok", false)) return;
+        JSONObject r = res.optJSONObject("r"); if (r == null) return;
+        JSONArray items = r.optJSONArray("items");
+        long max = since == 0 ? r.optLong("now", System.currentTimeMillis()) : since;
+        if (since != 0 && items != null) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("calls", "סיכומי שיחות", NotificationManager.IMPORTANCE_DEFAULT));
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            boolean can = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject x = items.getJSONObject(i);
+                max = Math.max(max, x.optLong("t", 0));
+                if (!can) continue;
+                int tasks = x.optInt("tasks", 0);
+                String who = x.optString("who", "");
+                String title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
+                String body = x.optString("summary", "") + (tasks > 0 ? "\nלחיצה פותחת את המשימות לאישור." : "");
+                NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls")
+                        .setSmallIcon(android.R.drawable.sym_action_call)
+                        .setContentTitle(title).setContentText(x.optString("summary", ""))
+                        .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                        .setAutoCancel(true);
+                if (pi != null) b.setContentIntent(pi);
+                nm.notify((int) (x.optLong("t", i) % 100000), b.build());
+            }
+        }
+        p.edit().putLong("newsSince", max).apply();
+    }
+
+    /** העלאה: עד MAX_PER_RUN הקלטות חדשות. מחזיר כמה הועלו. */
     static int run(Context c) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);

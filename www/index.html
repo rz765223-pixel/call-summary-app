@@ -90,6 +90,10 @@ button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16p
     <div class="kv"><b>3. העלאה אוטומטית</b><span id="rOn">כבויה</span></div>
     <div class="row"><button class="sec" id="rToggle" onclick="recToggle()">הפעלה</button><button class="sec" onclick="recNow()">בדיקה עכשיו</button></div>
     <div class="kv"><b>מצב</b><span id="rMsg">–</span></div>
+    <h2 style="font-size:17px;margin:18px 0 6px">התראה בסיום שיחה</h2>
+    <div style="font-size:13.5px;color:#666;line-height:1.5">כשהשיחה מסוכמת מופיעה התראה: עם מי, משפט סיכום, וכמה משימות נוצרו. שיחות משפחה לא מוצגות.</div>
+    <div class="kv"><b>התראות</b><span id="rNot">כבויות</span></div>
+    <div class="row"><button class="sec" id="rNotB" onclick="recNotify()">הפעלה</button></div>
   </div>
   <div class="row"><button class="sec" style="color:#a5442f" onclick="disconnect()">ניתוק המכשיר</button></div>
   <button class="pri" onclick="closeSettings()">חזרה</button>
@@ -268,6 +272,8 @@ function recPaint(s){
   $('rLog').textContent = s.callLog ? 'יש הרשאה ✓' : 'אין הרשאה';
   $('rOn').textContent = s.enabled ? 'פעילה ✓' : 'כבויה';
   $('rToggle').textContent = s.enabled ? 'כיבוי' : 'הפעלה';
+  $('rNot').textContent = s.notify ? (s.notifyPerm ? 'פעילות ✓' : 'אין הרשאת התראות בטלפון') : 'כבויות';
+  $('rNotB').textContent = s.notify ? 'כיבוי' : 'הפעלה';
   var t = s.lastRun ? new Date(s.lastRun) : null;
   $('rMsg').textContent = (s.lastMsg || '–') + (t ? ' · ' + t.getDate() + '/' + (t.getMonth()+1) + ' ' + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2) : '') + (s.count ? ' · סה"כ ' + s.count : '');
   window.REC = s;
@@ -281,6 +287,7 @@ window.recToggle = function(){
   if(on && !(window.REC && window.REC.hasFolder)){ toast('קודם בוחרים את תיקיית ההקלטות (שלב 1).'); return; }
   recConn(); rec().enable({ on: on, days: 1 }).then(function(s){ recPaint(s); setTimeout(recRefresh, 8000); }, recErr);
 };
+window.recNotify = function(){ recConn(); rec().setNotify({ on: !(window.REC && window.REC.notify) }).then(recPaint, recErr); };
 window.recNow = function(){ recConn(); rec().syncNow().then(function(s){ recPaint(s); toast('בודק… המצב יתעדכן בעוד כמה שניות.'); setTimeout(recRefresh, 10000); setTimeout(recRefresh, 30000); }, recErr); };
 
 /* ---------- עדכון גרסה ---------- */
