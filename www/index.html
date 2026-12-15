@@ -73,13 +73,24 @@ button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16p
 </div></div>
 
 <!-- הגדרות האפליקציה -->
-<div class="scr" id="sSet"><div class="box">
+<div class="scr" id="sSet" style="overflow:auto"><div class="box" style="margin:auto">
   <h1>הגדרות האפליקציה</h1>
   <div class="kv"><b>גרסת אפליקציה</b><span id="vApp"></span></div>
   <div class="kv"><b>גרסת שרת</b><span id="vSrv">–</span></div>
   <div class="kv"><b>כתובת</b><span id="vUrl">–</span></div>
   <div class="err" id="sMsg" style="background:#e7f2ee;color:#1f6f5c"></div>
   <div class="row"><button class="sec" onclick="checkUpdate(true)">בדיקת עדכון</button><button class="sec" onclick="reloadUi()">רענון מסכים</button></div>
+  <div id="recBox" style="display:none;margin-top:18px;border-top:1px solid #e3e3df;padding-top:14px">
+    <h2 style="font-size:17px;margin:0 0 6px">העלאת הקלטות שיחה ישירות מהטלפון</h2>
+    <div style="font-size:13.5px;color:#666;line-height:1.5">במקום DriveSync ו-SMS Backup: האפליקציה מעלה לבד כל הקלטת שיחה חדשה, עם שם איש הקשר. פעם ב-15 דקות ובכל פתיחה של האפליקציה.</div>
+    <div class="kv"><b>1. תיקיית ההקלטות</b><span id="rFolder">לא נבחרה</span></div>
+    <div class="row"><button class="sec" onclick="recPick()">בחירת התיקייה</button></div>
+    <div class="kv"><b>2. שמות מיומן השיחות</b><span id="rLog">אין הרשאה</span></div>
+    <div class="row"><button class="sec" onclick="recLog()">מתן הרשאה</button></div>
+    <div class="kv"><b>3. העלאה אוטומטית</b><span id="rOn">כבויה</span></div>
+    <div class="row"><button class="sec" id="rToggle" onclick="recToggle()">הפעלה</button><button class="sec" onclick="recNow()">בדיקה עכשיו</button></div>
+    <div class="kv"><b>מצב</b><span id="rMsg">–</span></div>
+  </div>
   <div class="row"><button class="sec" style="color:#a5442f" onclick="disconnect()">ניתוק המכשיר</button></div>
   <button class="pri" onclick="closeSettings()">חזרה</button>
 </div></div>
@@ -181,6 +192,7 @@ function start(){
   paintLoad();
   if(cached){ mountUi(cached); refreshUi(false); }
   else { screen('sLoad'); refreshUi(true); }
+  recConn();
   rawCall("__hello").then(function(h){ HELLO = h; save('cs_hello', h); paintLoad(); checkUpdate(false); }, function(){});
 }
 
@@ -243,8 +255,33 @@ function showSettings(){
   $('vUrl').textContent = CONN ? CONN.u.replace('https://script.google.com/macros/s/','…/').slice(0,40) : '–';
   $('sMsg').style.display = 'none';
   screen('sSet');
+  recRefresh();
 }
 function closeSettings(){ if(BEFORE_SET === 'sErr') screen('sErr'); else screen(null); }
+
+/* ---------- העלאת הקלטות שיחה (קוד מקומי RecSync) ---------- */
+function rec(){ return Cap.RecSync; }
+function recConn(){ if(rec() && CONN) rec().setConn({ u: CONN.u, k: CONN.k }).catch(function(){}); }
+function recPaint(s){
+  if(!s) return;
+  $('rFolder').textContent = s.hasFolder ? (s.folder || 'נבחרה') : 'לא נבחרה';
+  $('rLog').textContent = s.callLog ? 'יש הרשאה ✓' : 'אין הרשאה';
+  $('rOn').textContent = s.enabled ? 'פעילה ✓' : 'כבויה';
+  $('rToggle').textContent = s.enabled ? 'כיבוי' : 'הפעלה';
+  var t = s.lastRun ? new Date(s.lastRun) : null;
+  $('rMsg').textContent = (s.lastMsg || '–') + (t ? ' · ' + t.getDate() + '/' + (t.getMonth()+1) + ' ' + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2) : '') + (s.count ? ' · סה"כ ' + s.count : '');
+  window.REC = s;
+}
+function recErr(e){ toast('לא הצליח: ' + (e && e.message || e)); }
+function recRefresh(){ if(!rec()) return; $('recBox').style.display = 'block'; rec().status().then(recPaint, function(){}); }
+window.recPick = function(){ rec().pickFolder().then(recPaint, recErr); };
+window.recLog = function(){ rec().askCallLog().then(function(s){ recPaint(s); if(!s.callLog) toast('אין הרשאה. אפשר לתת אותה בהגדרות הטלפון ← אפליקציות ← ' + (INFO.name || 'האפליקציה') + ' ← הרשאות ← יומן שיחות.'); }, recErr); };
+window.recToggle = function(){
+  var on = !(window.REC && window.REC.enabled);
+  if(on && !(window.REC && window.REC.hasFolder)){ toast('קודם בוחרים את תיקיית ההקלטות (שלב 1).'); return; }
+  recConn(); rec().enable({ on: on, days: 1 }).then(function(s){ recPaint(s); setTimeout(recRefresh, 8000); }, recErr);
+};
+window.recNow = function(){ recConn(); rec().syncNow().then(function(s){ recPaint(s); toast('בודק… המצב יתעדכן בעוד כמה שניות.'); setTimeout(recRefresh, 10000); setTimeout(recRefresh, 30000); }, recErr); };
 
 /* ---------- עדכון גרסה ---------- */
 function newer(a, b){ // האם a חדשה מ-b
