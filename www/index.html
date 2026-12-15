@@ -261,7 +261,8 @@ function checkUpdate(manual){
   localStorage.setItem('cs_updt', Date.now());
   fetch(url, { headers: { 'Accept': 'application/vnd.github+json' } }).then(function(r){ return r.json(); }).then(function(j){
     var ver = j.version || j.tag_name || '';
-    var apk = j.url || ((j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name); })[0] || {}).browser_download_url || j.html_url;
+    // קודם הקובץ עצמו (APK), אחר כך דף הגרסה. j.url של גיטהאב הוא כתובת API (JSON) – לא פותחים אותה
+    var apk = ((j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name); })[0] || {}).browser_download_url || j.download_url || j.html_url;
     if(ver && newer(ver, INFO.version)){
       msg('יש גרסה חדשה: ' + ver);
       toast('יש גרסה חדשה לאפליקציה (' + String(ver).replace(/^v/,'') + ')', 'הורדה', function(){ appOpen(apk); });
