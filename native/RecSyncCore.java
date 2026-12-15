@@ -103,7 +103,8 @@ public class RecSyncCore {
                 if (!can) continue;
                 int tasks = x.optInt("tasks", 0);
                 String who = x.optString("who", "");
-                String title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
+                String title = x.optString("title", "");
+                if (title.isEmpty()) title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
                 String body = x.optString("summary", "") + (tasks > 0 ? "\nלחיצה פותחת את המשימות לאישור." : "");
                 NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls")
                         .setSmallIcon(android.R.drawable.sym_action_call)
