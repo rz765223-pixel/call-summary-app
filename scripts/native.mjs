@@ -11,6 +11,11 @@ if (fs.existsSync('brand/sound/bizmind_chime.wav')) {
   fs.mkdirSync('android/app/src/main/res/raw', { recursive: true });
   fs.copyFileSync('brand/sound/bizmind_chime.wav', 'android/app/src/main/res/raw/bizmind_chime.wav');
 }
+// סמל הציפור בשורת ההתראות
+if (fs.existsSync('brand/drawable/ic_stat_bird.xml')) {
+  fs.mkdirSync('android/app/src/main/res/drawable', { recursive: true });
+  fs.copyFileSync('brand/drawable/ic_stat_bird.xml', 'android/app/src/main/res/drawable/ic_stat_bird.xml');
+}
 const mf = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(mf, 'utf8');
 for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'])

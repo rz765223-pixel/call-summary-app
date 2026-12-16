@@ -103,6 +103,8 @@ public class RecSyncCore {
         nm.createNotificationChannel(ch);
     }
 
+    static int bird(Context c, int fallback) { int r = c.getResources().getIdentifier("ic_stat_bird", "drawable", c.getPackageName()); return r != 0 ? r : fallback; }
+
     static String tail(String n) { String d = n == null ? "" : n.replaceAll("\\D", ""); return d.length() > 9 ? d.substring(d.length() - 9) : d; }
 
     /** שיחות שלא נענו ושלא חזרת אליהן תוך חצי שעה: משימה "לחזור ל..." בשרת + התראה עם כפתור "התקשר" */
@@ -157,7 +159,7 @@ public class RecSyncCore {
                     Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + o.optString("num", "")));
                     PendingIntent dp = PendingIntent.getActivity(c, 1000 + i, dial, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                     NotificationCompat.Builder b = new NotificationCompat.Builder(c, "missed2")
-                            .setSmallIcon(android.R.drawable.sym_call_missed)
+                            .setSmallIcon(bird(c, android.R.drawable.sym_call_missed))
                             .setContentTitle("עוד לא חזרת ל" + who)
                             .setContentText("שיחה שלא נענתה. נוספה משימה \"לחזור\" לאישור.")
                             .addAction(android.R.drawable.sym_action_call, "התקשר", dp)
@@ -245,7 +247,7 @@ public class RecSyncCore {
                 if (title.isEmpty()) title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
                 String body = x.optString("summary", "") + (tasks > 0 ? "\nלחיצה פותחת את המשימות לאישור." : "");
                 NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls2")
-                        .setSmallIcon(android.R.drawable.sym_action_call)
+                        .setSmallIcon(bird(c, android.R.drawable.sym_action_call))
                         .setContentTitle(title).setContentText(x.optString("summary", ""))
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                         .setAutoCancel(true);
