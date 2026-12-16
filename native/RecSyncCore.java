@@ -44,7 +44,7 @@ public class RecSyncCore {
     static final long MIN_AGE_MS = 60_000;
     static final Object LOCK = new Object();
 
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { if (ctx == null && c != null) ctx = c.getApplicationContext(); return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     static class F { String id, name; long modified, size; }
 
@@ -60,6 +60,9 @@ public class RecSyncCore {
             o.put("contacts", c.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
             o.put("contactsCount", p.getInt("contactsCount", 0));
             o.put("missed", p.getBoolean("missed", true));
+            o.put("waTree", p.getString("waTree", null) != null);
+            o.put("waFolder", p.getString("waFolderName", ""));
+            o.put("waMediaCount", p.getInt("waMediaCount", 0));
             o.put("lastRun", p.getLong("lastRun", 0));
             o.put("lastMsg", p.getString("lastMsg", ""));
             o.put("count", p.getInt("count", 0));
@@ -86,6 +89,115 @@ public class RecSyncCore {
         try { news(c); } catch (Exception ignored) { }
         try { missed(c); } catch (Exception ignored) { }
         try { phoneContacts(c); } catch (Exception ignored) { }
+        try { waMedia(c); } catch (Exception ignored) { }
+    }
+
+    /* ===== קבצי מדיה מוואטסאפ (רגיל ועסקי) =====
+       ההתראה אומרת "ממי" ו"מתי" (hint), והקובץ מופיע בתיקיית המדיה של וואטסאפ בערך באותו זמן.
+       מתאימים לפי סוג וזמן, ושולחים לשרת: הודעה קולית מתומללת, תמונה/מסמך נשמרים בדרייב. */
+    static void hint(String name, long ts, String kind) {
+        Context c = ctx; if (c == null) return;
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(c);
+            try {
+                JSONArray h = new JSONArray(p.getString("waHints", "[]"));
+                JSONObject o = new JSONObject(); o.put("name", name); o.put("ts", ts); o.put("kind", kind);
+                h.put(o); while (h.length() > 80) h.remove(0);
+                p.edit().putString("waHints", h.toString()).apply();
+            } catch (Exception ignored) { }
+        }
+    }
+    static Context ctx;
+    static final long MEDIA_MAX = 15L * 1024 * 1024;
+    static String folderKind(String dir) {
+        String d = dir.toLowerCase();
+        if (d.contains("voice notes")) return "voice";
+        if (d.contains("images")) return "image";
+        if (d.contains("documents")) return "doc";
+        if (d.contains("video")) return "video";
+        if (d.contains("audio")) return "audio";
+        return null;
+    }
+    static boolean walkDir(String name) {
+        String n = name.toLowerCase();
+        return n.equals("com.whatsapp") || n.equals("com.whatsapp.w4b") || n.equals("whatsapp") || n.equals("whatsapp business")
+                || n.equals("media") || n.equals("android") || folderKind(n) != null || n.matches("\\d{6}");
+    }
+    static class MF { String id, name, kind; long modified, size; }
+    static void walkMedia(Context c, Uri tree, String docId, String kind, List<MF> out, int depth, long since) {
+        Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE };
+        try (Cursor cur = c.getContentResolver().query(kids, cols, null, null, null)) {
+            if (cur == null) return;
+            while (cur.moveToNext()) {
+                String id = cur.getString(0), name = cur.getString(1), mime = cur.getString(2);
+                if (name == null) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    if (depth >= 7 || name.equalsIgnoreCase("Sent") || name.startsWith(".") || name.equalsIgnoreCase("Private") || !walkDir(name)) continue;
+                    if (name.matches("\\d{6}") && cur.getLong(3) > 0 && cur.getLong(3) < since - 8 * 86400_000L) continue;   // שבועות ישנים של הודעות קוליות
+                    String k = folderKind(name);
+                    walkMedia(c, tree, id, k != null ? k : kind, out, depth + 1, since);
+                    continue;
+                }
+                if (kind == null || cur.getLong(3) <= since || name.startsWith(".")) continue;
+                MF f = new MF(); f.id = id; f.name = name; f.kind = kind; f.modified = cur.getLong(3); f.size = cur.getLong(4);
+                out.add(f);
+            }
+        }
+    }
+    static void waMedia(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", null), key = p.getString("key", null), tree = p.getString("waTree", null);
+        if (url == null || key == null || tree == null || !p.getBoolean("wa", false)) return;
+        long now = System.currentTimeMillis();
+        long since = p.getLong("waMediaSince", 0);
+        if (since == 0) { p.edit().putLong("waMediaSince", now).apply(); return; }   // רק ממה שמגיע מעכשיו
+        List<MF> files = new ArrayList<>();
+        Uri t = Uri.parse(tree);
+        walkMedia(c, t, DocumentsContract.getTreeDocumentId(t), null, files, 0, since);
+        files.sort((a, b) -> Long.compare(a.modified, b.modified));
+        JSONArray hints;
+        synchronized (LOCK) { hints = new JSONArray(p.getString("waHints", "[]")); }
+        boolean[] used = new boolean[hints.length()];
+        long newSince = since; int sent = 0;
+        for (MF f : files) {
+            if (now - f.modified < 20_000L) break;                       // אולי עוד יורד
+            newSince = Math.max(newSince, f.modified);
+            if (f.size > MEDIA_MAX || sent >= 6) { if (sent >= 6) { newSince = f.modified - 1; break; } continue; }
+            // ההתראה הקרובה ביותר בזמן, מאותו סוג (תמונה ומסמך לפעמים מתחלפים)
+            int best = -1; long bd = Long.MAX_VALUE;
+            for (int i = 0; i < hints.length(); i++) {
+                if (used[i]) continue;
+                JSONObject h = hints.getJSONObject(i);
+                String hk = h.optString("kind");
+                boolean ok = hk.equals(f.kind) || (f.kind.equals("audio") && hk.equals("voice")) || (f.kind.equals("doc") && hk.equals("image"));
+                long d = Math.abs(f.modified - h.optLong("ts"));
+                if (ok && d < 5 * 60_000L && d < bd) { bd = d; best = i; }
+            }
+            if (best < 0) continue;                                     // לא ידוע ממי – לא שולחים
+            used[best] = true;
+            JSONObject h = hints.getJSONObject(best);
+            JSONObject meta = new JSONObject();
+            meta.put("name", h.optString("name")); meta.put("ts", h.optLong("ts")); meta.put("kind", f.kind); meta.put("file", f.name);
+            JSONArray args = new JSONArray(); args.put(meta); args.put(Base64.encodeToString(read(c, t, f.id), Base64.NO_WRAP));
+            JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appWaMedia"); req.put("args", args);
+            JSONObject res = post(url, req.toString());
+            if (!res.optBoolean("ok", false)) { newSince = f.modified - 1; break; }
+            sent++;
+            p.edit().putInt("waMediaCount", p.getInt("waMediaCount", 0) + 1).apply();
+        }
+        // התראות שכבר הותאמו יוצאות מהרשימה
+        synchronized (LOCK) {
+            JSONArray cur = new JSONArray(p.getString("waHints", "[]")), rest = new JSONArray();
+            for (int i = 0; i < cur.length(); i++) {
+                JSONObject h = cur.getJSONObject(i);
+                boolean drop = now - h.optLong("ts") > 3 * 3600_000L;
+                for (int j = 0; j < hints.length(); j++) if (used[j] && hints.getJSONObject(j).toString().equals(h.toString())) drop = true;
+                if (!drop) rest.put(h);
+            }
+            p.edit().putString("waHints", rest.toString()).putLong("waMediaSince", newSince).apply();
+        }
     }
 
     /** ערוץ התראות עם הצליל של האפליקציה (res/raw/bizmind_chime). ערוץ שנוצר כבר לא משנה צליל, לכן שמות חדשים. */

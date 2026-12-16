@@ -92,6 +92,27 @@ public class RecSyncPlugin extends Plugin {
         resolveStatus(call);
     }
 
+    /** תיקיית המדיה של וואטסאפ: פותח את הבורר ישר על Android/media */
+    @PluginMethod public void pickWaFolder(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Android/media")); } catch (Exception ignored) { }
+        startActivityForResult(call, i, "waFolderPicked");
+    }
+
+    @ActivityCallback private void waFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) { resolveStatus(call); return; }
+        Uri tree = result.getData().getData();
+        try { getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception e) { call.reject("לא התקבלה הרשאה לתיקייה: " + e.getMessage()); return; }
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        String name = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
+        RecSyncCore.prefs(getContext()).edit().putString("waTree", tree.toString()).putString("waFolderName", name).putLong("waMediaSince", System.currentTimeMillis()).apply();
+        schedule(getContext());
+        resolveStatus(call);
+    }
+
     @PluginMethod public void askCallLog(PluginCall call) {
         if (getPermissionState("calllog") == PermissionState.GRANTED && getPermissionState("contacts") == PermissionState.GRANTED) { resolveStatus(call); return; }
         requestPermissionForAliases(new String[]{ "calllog", "contacts" }, call, "callLogDone");

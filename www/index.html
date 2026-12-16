@@ -96,6 +96,9 @@ button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16p
     <div class="row"><button class="sec" onclick="recWaAccess()">פתיחת ההגדרה בטלפון</button></div>
     <div class="kv"><b>2. קריאת הודעות</b><span id="rWa">כבויה</span></div>
     <div class="row"><button class="sec" id="rWaB" onclick="recWa()">הפעלה</button></div>
+    <div class="kv"><b>3. קבצים: הודעות קוליות, תמונות, מסמכים</b><span id="rWaM">לא נבחרה תיקייה</span></div>
+    <div class="row"><button class="sec" onclick="recWaFolder()">בחירת תיקיית וואטסאפ</button></div>
+    <div class="hint" style="font-size:13px;color:#666;margin:4px 0 10px">במסך שנפתח: נכנסים ל-Android ← media, ולוחצים "שימוש בתיקייה הזו" ← "אישור". כך נקראים גם וואטסאפ הרגיל וגם העסקי. הודעה קולית מתומללת, ותמונה או מסמך נשמרים בדרייב. רק מאנשי קשר מאושרים, ושום הודעה לא מסומנת כנקראה.</div>
     <h2 style="font-size:17px;margin:18px 0 6px">התראה בסיום שיחה</h2>
     <div style="font-size:13.5px;color:#666;line-height:1.5">כשהשיחה מסוכמת מופיעה התראה: עם מי, משפט סיכום, וכמה משימות נוצרו. שיחות משפחה לא מוצגות.</div>
     <div class="kv"><b>התראות</b><span id="rNot">כבויות</span></div>
@@ -283,6 +286,7 @@ function recPaint(s){
   $('rWaA').textContent = s.waAccess ? 'אושרה ✓' : 'לא אושרה';
   $('rWa').textContent = s.wa ? 'פעילה ✓' + (s.waCount ? ' · נשלחו ' + s.waCount : '') : 'כבויה';
   $('rWaB').textContent = s.wa ? 'כיבוי' : 'הפעלה';
+  if($('rWaM')) $('rWaM').textContent = s.waTree ? (s.waFolder || 'נבחרה') + ' ✓' + (s.waMediaCount ? ' · ' + s.waMediaCount + ' קבצים' : '') : 'לא נבחרה תיקייה';
   var t = s.lastRun ? new Date(s.lastRun) : null;
   $('rMsg').textContent = (s.lastMsg || '–') + (t ? ' · ' + t.getDate() + '/' + (t.getMonth()+1) + ' ' + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2) : '') + (s.count ? ' · סה"כ ' + s.count : '');
   window.REC = s;
@@ -297,6 +301,7 @@ window.recToggle = function(){
   recConn(); rec().enable({ on: on, days: 1 }).then(function(s){ recPaint(s); setTimeout(recRefresh, 8000); }, recErr);
 };
 window.recWaAccess = function(){ toast('במסך שנפתח: מוצאים את "' + (INFO.name || 'האפליקציה') + '" ומפעילים. אחר כך חוזרים לכאן.'); rec().openWaAccess().then(function(){ setTimeout(recRefresh, 1500); }, recErr); };
+window.recWaFolder = function(){ recConn(); rec().pickWaFolder().then(function(s){ recPaint(s); if(s.waTree && !s.wa) toast('עוד צריך להפעיל את קריאת הוואטסאפ (שלב 2).'); }, recErr); };
 window.recWa = function(){ recConn(); rec().setWa({ on: !(window.REC && window.REC.wa) }).then(function(s){ recPaint(s); if(s.wa && !s.waAccess) toast('עוד צריך לאשר "גישה להתראות" (שלב 1).'); }, recErr); };
 // הכתבה קולית מתוך המסכים (כפתור המיקרופון)
 document.addEventListener('visibilitychange', function(){ if(!document.hidden && $('sSet').classList.contains('on')) recRefresh(); });
