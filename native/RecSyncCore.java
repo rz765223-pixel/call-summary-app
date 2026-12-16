@@ -62,6 +62,11 @@ public class RecSyncCore {
             o.put("count", p.getInt("count", 0));
             o.put("since", p.getLong("since", 0));
             o.put("notify", p.getBoolean("notify", false));
+            o.put("wa", p.getBoolean("wa", false));
+            o.put("waCount", p.getInt("waCount", 0));
+            o.put("waLast", p.getLong("waLast", 0));
+            String lst = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+            o.put("waAccess", lst != null && lst.contains(c.getPackageName()));
             o.put("notifyPerm", Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED);
         } catch (Exception ignored) { }
         return o;
@@ -74,7 +79,28 @@ public class RecSyncCore {
     /** ריצה אחת ברקע: העלאת הקלטות (אם פעילה) ואז התראות על שיחות שסוכמו (אם פעילות). */
     static void runAll(Context c) {
         try { run(c); } catch (Exception ignored) { }
+        try { waSend(c); } catch (Exception ignored) { }
         try { news(c); } catch (Exception ignored) { }
+    }
+
+    /** שולח לשרת את הודעות הוואטסאפ שנאספו מההתראות */
+    static void waSend(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", null), key = p.getString("key", null);
+        if (url == null || key == null) return;
+        JSONArray q;
+        synchronized (LOCK) { q = new JSONArray(p.getString("waQueue", "[]")); }
+        if (q.length() == 0) return;
+        JSONArray args = new JSONArray(); args.put(q);
+        JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appWaIngest"); req.put("args", args);
+        JSONObject res = post(url, req.toString());
+        if (!res.optBoolean("ok", false)) return;
+        synchronized (LOCK) {
+            JSONArray cur = new JSONArray(p.getString("waQueue", "[]")), rest = new JSONArray();
+            for (int i = q.length(); i < cur.length(); i++) rest.put(cur.get(i));   // מה שנוסף בזמן השליחה נשאר
+            p.edit().putString("waQueue", rest.toString()).putLong("waLast", System.currentTimeMillis())
+                    .putInt("waCount", p.getInt("waCount", 0) + q.length()).apply();
+        }
     }
 
     /** שואל את השרת אילו שיחות סוכמו מאז הפעם הקודמת, ומציג התראה לכל אחת */

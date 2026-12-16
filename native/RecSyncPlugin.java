@@ -6,6 +6,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
+import android.speech.RecognizerIntent;
+import java.util.ArrayList;
 
 import androidx.activity.result.ActivityResult;
 import androidx.work.Constraints;
@@ -39,7 +42,7 @@ public class RecSyncPlugin extends Plugin {
     @Override public void load() {
         // בכל פתיחה של האפליקציה: אם ההעלאה פעילה – בדיקה מיידית
         android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
-        if (p.getBoolean("enabled", false) || p.getBoolean("notify", false)) { schedule(getContext()); now(getContext()); }
+        if (p.getBoolean("enabled", false) || p.getBoolean("notify", false) || p.getBoolean("wa", false)) { schedule(getContext()); now(getContext()); }
     }
 
     static Constraints net() { return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(); }
@@ -123,6 +126,46 @@ public class RecSyncPlugin extends Plugin {
     }
 
     @PermissionCallback private void notifDone(PluginCall call) { resolveStatus(call); }
+
+    /** וואטסאפ דרך ההתראות: הפעלה/כיבוי */
+    @PluginMethod public void setWa(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        RecSyncCore.prefs(getContext()).edit().putBoolean("wa", on).apply();
+        if (on) schedule(getContext());
+        resolveStatus(call);
+    }
+
+    /** פותח את מסך "גישה להתראות" בהגדרות הטלפון */
+    @PluginMethod public void openWaAccess(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) { call.reject("לא הצלחתי לפתוח את ההגדרות: " + e.getMessage()); return; }
+        resolveStatus(call);
+    }
+
+    /** הכתבה קולית: חלון הדיבור של גוגל, עברית. מחזיר את הטקסט. */
+    @PluginMethod public void listen(PluginCall call) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.getString("lang", "he-IL"));
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "מדברים…");
+        try { startActivityForResult(call, i, "heard"); }
+        catch (Exception e) { call.reject("אין במכשיר שירות זיהוי דיבור של גוגל"); }
+    }
+
+    @ActivityCallback private void heard(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject o = new JSObject();
+        String text = "";
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> r = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) text = r.get(0);
+        }
+        o.put("text", text);
+        call.resolve(o);
+    }
 
     @PluginMethod public void syncNow(PluginCall call) {
         now(getContext());

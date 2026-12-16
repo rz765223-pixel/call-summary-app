@@ -74,7 +74,13 @@ jobs:
 
       - name: בנייה
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        # שרתי Maven לפעמים עונים "יותר מדי בקשות" – ננסה עד 3 פעמים
+        run: |
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon && exit 0
+            echo "ניסיון $i נכשל, מנסים שוב בעוד דקה"; sleep 60
+          done
+          exit 1
 
       - name: חתימה
         env:
