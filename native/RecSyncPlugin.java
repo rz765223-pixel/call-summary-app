@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(name = "RecSync", permissions = {
     @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG }),
+    @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
     @Permission(alias = "notif", strings = { "android.permission.POST_NOTIFICATIONS" })
 })
 public class RecSyncPlugin extends Plugin {
@@ -92,11 +93,21 @@ public class RecSyncPlugin extends Plugin {
     }
 
     @PluginMethod public void askCallLog(PluginCall call) {
-        if (getPermissionState("calllog") == PermissionState.GRANTED) { resolveStatus(call); return; }
-        requestPermissionForAlias("calllog", call, "callLogDone");
+        if (getPermissionState("calllog") == PermissionState.GRANTED && getPermissionState("contacts") == PermissionState.GRANTED) { resolveStatus(call); return; }
+        requestPermissionForAliases(new String[]{ "calllog", "contacts" }, call, "callLogDone");
     }
 
-    @PermissionCallback private void callLogDone(PluginCall call) { resolveStatus(call); }
+    @PermissionCallback private void callLogDone(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) RecSyncCore.prefs(getContext()).edit().putLong("contactsAt", 0).apply();
+        schedule(getContext()); now(getContext());
+        resolveStatus(call);
+    }
+
+    /** שיחות שלא נענו: הפעלה/כיבוי */
+    @PluginMethod public void setMissed(PluginCall call) {
+        RecSyncCore.prefs(getContext()).edit().putBoolean("missed", Boolean.TRUE.equals(call.getBoolean("on", true))).apply();
+        resolveStatus(call);
+    }
 
     @PluginMethod public void enable(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));

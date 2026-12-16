@@ -57,6 +57,9 @@ public class RecSyncCore {
             o.put("hasFolder", p.getString("tree", null) != null);
             o.put("connected", p.getString("url", null) != null && p.getString("key", null) != null);
             o.put("callLog", c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
+            o.put("contacts", c.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+            o.put("contactsCount", p.getInt("contactsCount", 0));
+            o.put("missed", p.getBoolean("missed", true));
             o.put("lastRun", p.getLong("lastRun", 0));
             o.put("lastMsg", p.getString("lastMsg", ""));
             o.put("count", p.getInt("count", 0));
@@ -81,6 +84,117 @@ public class RecSyncCore {
         try { run(c); } catch (Exception ignored) { }
         try { waSend(c); } catch (Exception ignored) { }
         try { news(c); } catch (Exception ignored) { }
+        try { missed(c); } catch (Exception ignored) { }
+        try { phoneContacts(c); } catch (Exception ignored) { }
+    }
+
+    /** ערוץ התראות עם הצליל של האפליקציה (res/raw/bizmind_chime). ערוץ שנוצר כבר לא משנה צליל, לכן שמות חדשים. */
+    static void channel(Context c, NotificationManager nm, String id, String name) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        try { nm.deleteNotificationChannel("calls"); nm.deleteNotificationChannel("missed"); } catch (Exception ignored) { }
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT);
+        int res = c.getResources().getIdentifier("bizmind_chime", "raw", c.getPackageName());
+        if (res != 0) {
+            android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            ch.setSound(Uri.parse("android.resource://" + c.getPackageName() + "/" + res), aa);
+        }
+        nm.createNotificationChannel(ch);
+    }
+
+    static int bird(Context c, int fallback) { int r = c.getResources().getIdentifier("ic_stat_bird", "drawable", c.getPackageName()); return r != 0 ? r : fallback; }
+
+    static String tail(String n) { String d = n == null ? "" : n.replaceAll("\\D", ""); return d.length() > 9 ? d.substring(d.length() - 9) : d; }
+
+    /** שיחות שלא נענו ושלא חזרת אליהן תוך חצי שעה: משימה "לחזור ל..." בשרת + התראה עם כפתור "התקשר" */
+    static void missed(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", null), key = p.getString("key", null);
+        if (url == null || key == null || !p.getBoolean("missed", true)) return;
+        if (c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return;
+        long now = System.currentTimeMillis(), until = now - 30 * 60_000L;
+        long since = p.getLong("missedSince", 0);
+        if (since == 0) { p.edit().putLong("missedSince", until).apply(); return; }   // מתחילים מעכשיו, בלי ההיסטוריה
+        if (until <= since) return;
+        String[] cols = { CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION };
+        List<Object[]> all = new ArrayList<>();
+        try (Cursor cur = c.getContentResolver().query(CallLog.Calls.CONTENT_URI, cols, CallLog.Calls.DATE + " > ?",
+                new String[]{ String.valueOf(since) }, CallLog.Calls.DATE + " ASC")) {
+            if (cur == null) return;
+            while (cur.moveToNext()) all.add(new Object[]{ cur.getString(0), cur.getString(1), cur.getInt(2), cur.getLong(3), cur.getLong(4) });
+        }
+        JSONArray out = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < all.size(); i++) {
+            Object[] x = all.get(i);
+            int type = (Integer) x[2]; long t = (Long) x[3]; String num = tail((String) x[0]);
+            if (t > until || num.length() < 7) continue;
+            if (type != CallLog.Calls.MISSED_TYPE && type != 5 /* REJECTED */) continue;
+            boolean back = false;
+            for (int j = i + 1; j < all.size(); j++) {
+                Object[] y = all.get(j);
+                if (!num.equals(tail((String) y[0]))) continue;
+                int ty = (Integer) y[2];
+                if (ty == CallLog.Calls.OUTGOING_TYPE || (ty == CallLog.Calls.INCOMING_TYPE && (Long) y[4] > 0)) { back = true; break; }
+            }
+            if (back || !seen.add(num)) continue;   // כמה שיחות מאותו מספר = משימה אחת
+            JSONObject o = new JSONObject();
+            o.put("num", x[0] == null ? "" : x[0]); o.put("name", x[1] == null ? "" : x[1]); o.put("t", t);
+            out.put(o);
+        }
+        if (out.length() > 0) {
+            JSONArray args = new JSONArray(); args.put(out);
+            JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appMissedCalls"); req.put("args", args);
+            JSONObject res = post(url, req.toString());
+            if (!res.optBoolean("ok", false)) return;
+            boolean can = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+            if (can) {
+                NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                channel(c, nm, "missed2", "שיחות שלא חזרת אליהן");
+                Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+                PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                for (int i = 0; i < out.length(); i++) {
+                    JSONObject o = out.getJSONObject(i);
+                    String who = o.optString("name", ""); if (who.isEmpty()) who = o.optString("num", "");
+                    Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + o.optString("num", "")));
+                    PendingIntent dp = PendingIntent.getActivity(c, 1000 + i, dial, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    NotificationCompat.Builder b = new NotificationCompat.Builder(c, "missed2")
+                            .setSmallIcon(bird(c, android.R.drawable.sym_call_missed))
+                            .setContentTitle("עוד לא חזרת ל" + who)
+                            .setContentText("שיחה שלא נענתה. נוספה משימה \"לחזור\" לאישור.")
+                            .addAction(android.R.drawable.sym_action_call, "התקשר", dp)
+                            .setAutoCancel(true);
+                    if (pi != null) b.setContentIntent(pi);
+                    nm.notify((int) (o.optLong("t", i) % 100000) + 200000, b.build());
+                }
+            }
+        }
+        p.edit().putLong("missedSince", until).apply();
+    }
+
+    /** פעם ביום: שמות ומספרים מאנשי הקשר של הטלפון, כדי שכל שיחה תזוהה בשם */
+    static void phoneContacts(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", null), key = p.getString("key", null);
+        if (url == null || key == null) return;
+        if (c.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return;
+        long now = System.currentTimeMillis();
+        if (now - p.getLong("contactsAt", 0) < 23 * 3600_000L) return;
+        JSONArray list = new JSONArray();
+        String[] cols = { android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER };
+        try (Cursor cur = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null, null)) {
+            if (cur == null) return;
+            while (cur.moveToNext() && list.length() < 5000) {
+                String n = cur.getString(0), num = cur.getString(1);
+                if (n == null || num == null) continue;
+                JSONArray r = new JSONArray(); r.put(n); r.put(num); list.put(r);
+            }
+        }
+        if (list.length() == 0) return;
+        JSONArray args = new JSONArray(); args.put(list);
+        JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appPhoneContacts"); req.put("args", args);
+        JSONObject res = post(url, req.toString());
+        if (res.optBoolean("ok", false)) p.edit().putLong("contactsAt", now).putInt("contactsCount", list.length()).apply();
     }
 
     /** שולח לשרת את הודעות הוואטסאפ שנאספו מההתראות */
@@ -119,7 +233,7 @@ public class RecSyncCore {
         long max = since == 0 ? r.optLong("now", System.currentTimeMillis()) : since;
         if (since != 0 && items != null) {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("calls", "סיכומי שיחות", NotificationManager.IMPORTANCE_DEFAULT));
+            channel(c, nm, "calls2", "סיכומי שיחות");
             Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
             PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             boolean can = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
@@ -132,8 +246,8 @@ public class RecSyncCore {
                 String title = x.optString("title", "");
                 if (title.isEmpty()) title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
                 String body = x.optString("summary", "") + (tasks > 0 ? "\nלחיצה פותחת את המשימות לאישור." : "");
-                NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls")
-                        .setSmallIcon(android.R.drawable.sym_action_call)
+                NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls2")
+                        .setSmallIcon(bird(c, android.R.drawable.sym_action_call))
                         .setContentTitle(title).setContentText(x.optString("summary", ""))
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                         .setAutoCancel(true);
