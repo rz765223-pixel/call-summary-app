@@ -2,9 +2,11 @@ name: בניית APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['www/**', 'brand/**', 'native/**', 'package.json', 'scripts/**', '.github/workflows/build-apk.yml']
   push:
     branches: [main]
-    paths: ['www/**', 'brand/**', 'package.json', 'scripts/**', '.github/workflows/build-apk.yml']
+    paths: ['www/**', 'brand/**', 'native/**', 'package.json', 'scripts/**', '.github/workflows/build-apk.yml']
 
 permissions:
   contents: write
@@ -46,6 +48,9 @@ jobs:
 
       - name: יצירת פרויקט אנדרואיד
         run: npx cap add android && npx cap sync android
+
+      - name: קוד מקומי (העלאת הקלטות שיחה)
+        run: node scripts/native.mjs
 
       - name: אייקון ומסך פתיחה מהלוגו
         run: |
@@ -90,6 +95,7 @@ jobs:
           path: "*.apk"
 
       - name: פרסום גרסה (Release)
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.brand.outputs.version }}
