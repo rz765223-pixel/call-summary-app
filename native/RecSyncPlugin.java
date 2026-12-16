@@ -41,8 +41,10 @@ public class RecSyncPlugin extends Plugin {
 
     @Override public void load() {
         // בכל פתיחה של האפליקציה: אם ההעלאה פעילה – בדיקה מיידית
-        android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
-        if (p.getBoolean("enabled", false) || p.getBoolean("notify", false) || p.getBoolean("wa", false)) { schedule(getContext()); now(getContext()); }
+        try {
+            android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
+            if (p.getBoolean("enabled", false) || p.getBoolean("notify", false) || p.getBoolean("wa", false)) { schedule(getContext()); now(getContext()); }
+        } catch (Throwable t) { android.util.Log.e("RecSync", "load", t); }
     }
 
     static Constraints net() { return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(); }

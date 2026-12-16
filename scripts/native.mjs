@@ -26,5 +26,9 @@ const gf = 'android/app/build.gradle';
 let g = fs.readFileSync(gf, 'utf8');
 if (!g.includes('androidx.work:work-runtime'))
   g = g.replace(/dependencies\s*\{/, m0 => m0 + '\n    implementation "androidx.work:work-runtime:2.10.0"');
+// בלי "כיווץ" (R8) בגרסת השחרור: הוא משנה שמות של מחלקות שהאפליקציה מוצאת בזמן ריצה, וזה הפיל את 1.2.0 בפתיחה
+g = g.replace(/minifyEnabled\s+true/g, 'minifyEnabled false').replace(/shrinkResources\s+true/g, 'shrinkResources false');
 fs.writeFileSync(gf, g);
+// ליתר ביטחון: אם הכיווץ בכל זאת רץ, לא לגעת בקוד שלנו ובפלאגינים
+fs.appendFileSync('android/app/proguard-rules.pro', '\n-keep class ' + pkg + '.** { *; }\n-keep class com.getcapacitor.** { *; }\n-keep class androidx.work.** { *; }\n-keepattributes *Annotation*,Signature,InnerClasses\n');
 console.log('native code added to', dir);
