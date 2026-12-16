@@ -6,7 +6,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(RecSyncPlugin.class);
+        try { registerPlugin(RecSyncPlugin.class); } catch (Throwable t) { android.util.Log.e("RecSync", "register", t); }
         super.onCreate(savedInstanceState);
     }
 }
