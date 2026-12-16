@@ -1,9 +1,9 @@
 {
   "appName": "סיכומי שיחות",
   "appId": "com.aibiz.callsummary",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "primaryColor": "#306573",
   "splashColor": "#ffffff",
   "splashColorDark": "#161615",
-  "iconBackground": "#ffffff"
+  "iconBackground": "#306573"
 }

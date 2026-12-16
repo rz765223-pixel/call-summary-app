@@ -10,6 +10,17 @@ const mf = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(mf, 'utf8');
 for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'])
   if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
+// שירות קריאת התראות וואטסאפ (פעיל רק אחרי אישור "גישה להתראות" בהגדרות הטלפון)
+if (!m.includes('WaListener'))
+  m = m.replace('</application>', `        <service android:name=".WaListener" android:exported="true"
+            android:label="קריאת הודעות וואטסאפ"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>`);
+// הכתבה קולית: מותר לפנות לשירות הדיבור של גוגל (אנדרואיד 11+)
+if (!m.includes('RECOGNIZE_SPEECH'))
+  m = m.replace('</manifest>', `    <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent></queries>\n</manifest>`);
 fs.writeFileSync(mf, m);
 const gf = 'android/app/build.gradle';
 let g = fs.readFileSync(gf, 'utf8');
