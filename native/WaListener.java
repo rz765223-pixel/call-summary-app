@@ -55,6 +55,16 @@ public class WaListener extends NotificationListenerService {
         } catch (Exception ignored) { }
     }
 
+    /** סוג הודעת מדיה לפי הטקסט של ההתראה (עברית ואנגלית) */
+    static String kindOf(String t) {
+        if (t.startsWith("🎤") || t.contains("הודעה קולית") || t.contains("Voice message")) return "voice";
+        if (t.startsWith("🎵") || t.startsWith("🎧")) return "audio";
+        if (t.startsWith("📷") || t.startsWith("🖼")) return "image";
+        if (t.startsWith("🎥") || t.startsWith("📹")) return "video";
+        if (t.startsWith("📄") || t.startsWith("📎")) return "doc";
+        return null;
+    }
+
     static int add(JSONArray q, JSONArray seen, String name, String text, long ts) throws Exception {
         name = name == null ? "" : name.trim();
         text = text == null ? "" : text.trim();
@@ -66,6 +76,8 @@ public class WaListener extends NotificationListenerService {
         JSONObject o = new JSONObject();
         o.put("id", id + Long.toHexString(ts)); o.put("name", name); o.put("text", text); o.put("ts", ts);
         q.put(o);
+        String kind = kindOf(text);
+        if (kind != null) RecSyncCore.hint(name, ts, kind);   // הודעת מדיה: הקובץ עצמו יגיע לתיקיית וואטסאפ
         return 1;
     }
 }
