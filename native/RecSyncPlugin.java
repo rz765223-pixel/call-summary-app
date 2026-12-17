@@ -8,6 +8,10 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import java.util.Locale;
+import com.getcapacitor.JSArray;
 import java.util.ArrayList;
 
 import androidx.activity.result.ActivityResult;
@@ -180,6 +184,47 @@ public class RecSyncPlugin extends Plugin {
     }
 
     /** הכתבה קולית: חלון הדיבור של גוגל, עברית. מחזיר את הטקסט. */
+
+    /* ===== דיבור בעברית מהקול של הטלפון (חינם, בלי מכסה): מהירות, גובה ובחירת קול ===== */
+    private TextToSpeech tts; private boolean ttsReady = false; private final java.util.List<Runnable> ttsWait = new ArrayList<>();
+    private void withTts(Runnable r) {
+        if (ttsReady) { r.run(); return; }
+        ttsWait.add(r);
+        if (tts == null) tts = new TextToSpeech(getContext(), st -> {
+            ttsReady = st == TextToSpeech.SUCCESS;
+            if (ttsReady) { try { tts.setLanguage(new Locale("he", "IL")); } catch (Exception ignored) {} }
+            for (Runnable x : new ArrayList<>(ttsWait)) x.run(); ttsWait.clear();
+        });
+    }
+    private boolean heVoice(Voice v) { String l = v.getLocale().getLanguage(); return "he".equals(l) || "iw".equals(l); }
+    @PluginMethod public void voices(PluginCall call) {
+        withTts(() -> {
+            JSObject o = new JSObject(); JSArray a = new JSArray();
+            if (ttsReady && tts.getVoices() != null) for (Voice v : tts.getVoices()) {
+                if (!heVoice(v)) continue;
+                JSObject j = new JSObject(); j.put("name", v.getName()); j.put("net", v.isNetworkConnectionRequired()); a.put(j);
+            }
+            o.put("ok", ttsReady); o.put("voices", a); call.resolve(o);
+        });
+    }
+    @PluginMethod public void speak(PluginCall call) {
+        final String text = call.getString("text", ""), voice = call.getString("voice", "");
+        final float rate = call.getFloat("rate", 1f), pitch = call.getFloat("pitch", 1f);
+        withTts(() -> {
+            if (!ttsReady) { call.reject("אין בטלפון מנוע דיבור"); return; }
+            try {
+                tts.setLanguage(new Locale("he", "IL"));
+                if (voice != null && !voice.isEmpty() && tts.getVoices() != null)
+                    for (Voice v : tts.getVoices()) if (v.getName().equals(voice)) { tts.setVoice(v); break; }
+                tts.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
+                tts.setPitch(Math.max(0.5f, Math.min(2f, pitch)));
+                int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bm" + System.currentTimeMillis());
+                if (r != TextToSpeech.SUCCESS) { call.reject("הדיבור נכשל"); return; }
+                call.resolve();
+            } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
     @PluginMethod public void listen(PluginCall call) {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
