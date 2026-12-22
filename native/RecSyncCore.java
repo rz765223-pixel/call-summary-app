@@ -220,6 +220,11 @@ public class RecSyncCore {
     static String tail(String n) { String d = n == null ? "" : n.replaceAll("\\D", ""); return d.length() > 9 ? d.substring(d.length() - 9) : d; }
 
     /** שיחות שלא נענו ושלא חזרת אליהן תוך חצי שעה: משימה "לחזור ל..." בשרת + התראה עם כפתור "התקשר" */
+    /** טאבלט או טלפון – לפי רוחב המסך הקטן (600dp ומעלה = טאבלט) */
+    static String device(Context c) {
+        try { return c.getResources().getConfiguration().smallestScreenWidthDp >= 600 ? "tablet" : "phone"; } catch (Exception e) { return ""; }
+    }
+
     static void missed(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         String url = p.getString("url", null), key = p.getString("key", null);
@@ -237,6 +242,15 @@ public class RecSyncCore {
             while (cur.moveToNext()) all.add(new Object[]{ cur.getString(0), cur.getString(1), cur.getInt(2), cur.getLong(3), cur.getLong(4) });
         }
         JSONArray out = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+        // שיחות שחזרת אליהן (יוצאות, או נכנסות שנענו) – נשלחות לשרת, כדי שיסגור "לחזור ל..." גם כשחזרת מהמכשיר השני
+        JSONArray backs = new JSONArray();
+        for (Object[] y : all) {
+            int ty = (Integer) y[2];
+            if (ty == CallLog.Calls.OUTGOING_TYPE || (ty == CallLog.Calls.INCOMING_TYPE && (Long) y[4] > 0)) {
+                String n = (String) y[0]; if (n == null || tail(n).length() < 7) continue;
+                JSONObject b = new JSONObject(); b.put("num", n); b.put("t", (Long) y[3]); backs.put(b);
+            }
+        }
         for (int i = 0; i < all.size(); i++) {
             Object[] x = all.get(i);
             int type = (Integer) x[2]; long t = (Long) x[3]; String num = tail((String) x[0]);
@@ -254,8 +268,8 @@ public class RecSyncCore {
             o.put("num", x[0] == null ? "" : x[0]); o.put("name", x[1] == null ? "" : x[1]); o.put("t", t);
             out.put(o);
         }
-        if (out.length() > 0) {
-            JSONArray args = new JSONArray(); args.put(out);
+        if (out.length() > 0 || backs.length() > 0) {
+            JSONArray args = new JSONArray(); args.put(out); args.put(device(c)); args.put(backs);
             JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appMissedCalls"); req.put("args", args);
             JSONObject res = post(url, req.toString());
             if (!res.optBoolean("ok", false)) return;
