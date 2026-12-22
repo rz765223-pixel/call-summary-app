@@ -29,6 +29,14 @@ button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16p
 .spin{width:44px;height:44px;border-radius:50%;border:4px solid #e3e2dd;border-top-color:var(--acc);animation:sp 0.9s linear infinite;margin:18px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 #logoL{width:84px;height:84px;border-radius:22px;object-fit:contain;background:#fff;display:none;margin:0 auto 10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#rProg{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));z-index:6;display:flex;gap:12px;align-items:center;background:#fff;color:#1d1d1b;border-radius:16px;padding:10px 14px;box-shadow:0 8px 28px rgba(0,0,0,.18)}
+#rProg svg{width:64px;height:40px;flex:none}#rProg .tr{fill:none;stroke:rgba(48,101,115,.15);stroke-width:7;stroke-linecap:round}
+#rProg .sn{fill:none;stroke:#306573;stroke-width:7;stroke-linecap:round;stroke-dasharray:22 78;animation:rsn 1.1s linear infinite}
+#rProg .ck{fill:none;stroke:#dea055;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100}
+#rProg.ok .sn{animation:none;stroke-dasharray:100 0}#rProg.ok .ck{transition:stroke-dashoffset .6s;stroke-dashoffset:0}
+#rProg div{flex:1;display:flex;flex-direction:column;gap:3px}#rProg b{font-size:14.5px}#rProg span{font-size:12.5px;color:#666}
+#rProg i{display:block;height:5px;border-radius:3px;background:#eef3f3;overflow:hidden}#rProg u{display:block;height:100%;background:linear-gradient(90deg,#306573,#dea055);transition:width .25s}
+@keyframes rsn{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));z-index:5;display:none;align-items:center;gap:10px;background:#1d1d1b;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:520px;margin:0 auto}
 #toast span{flex:1;font-size:14px}
 #toast button{min-height:38px;padding:6px 12px;background:#fff;color:#1d1d1b}
@@ -309,7 +317,30 @@ window.appTtsVoices = function(){ if(!rec()||!rec().voices) return Promise.rejec
 window.appTtsSpeak = function(text, o){ o=o||{}; if(!rec()||!rec().speak) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().speak({ text: String(text||''), voice: o.voice||'', rate: +o.rate||1, pitch: +o.pitch||1 }); };
 window.appVoice = function(){ if(!rec()) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().listen({ lang: 'he-IL' }).then(function(r){ return r && r.text || ''; }); };
 window.recNotify = function(){ recConn(); rec().setNotify({ on: !(window.REC && window.REC.notify) }).then(recPaint, recErr); };
-window.recNow = function(){ recConn(); rec().syncNow().then(function(s){ recPaint(s); toast('בודק… המצב יתעדכן בעוד כמה שניות.'); setTimeout(recRefresh, 10000); setTimeout(recRefresh, 30000); }, recErr); };
+/* בדיקה עכשיו: נחש שרץ + אחוזים וזמן משוער, עד שהמצב מתעדכן */
+var RP = null;
+function recProg(){
+  var el = $('rProg');
+  if (!RP) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'rProg'; el.innerHTML = '<svg viewBox="0 0 140 80" aria-hidden="true"><path class="tr" d="M8 42 C16 42 18 16 27 16 S38 66 47 66 S58 24 66 24 S76 52 82 46"/><path class="sn" pathLength="100" d="M8 42 C16 42 18 16 27 16 S38 66 47 66 S58 24 66 24 S76 52 82 46"/><path class="ck" pathLength="100" d="M82 46 L96 60 L130 18"/></svg><div><b></b><span></span><i><u></u></i></div>'; document.body.appendChild(el); }
+  var est = +localStorage.getItem('rSyncMs') || 25000, ms = Date.now() - RP.t0;
+  var pc = RP.done ? 100 : Math.min(95, Math.round(ms / est * 100)), left = Math.max(1, Math.round((est - ms) / 1000));
+  el.className = RP.done ? 'ok' : '';
+  el.querySelector('b').textContent = RP.done ? 'הבדיקה הסתיימה ✓' : 'בודק הקלטות חדשות… ' + pc + '%';
+  el.querySelector('span').textContent = RP.done ? (RP.msg || '') : (ms < est ? 'עוד כ-' + left + ' שניות (הערכה)' : 'עוד רגע…');
+  el.querySelector('u').style.width = pc + '%';
+}
+window.recNow = function(){
+  recConn();
+  var before = (window.REC && REC.lastRun) || 0;
+  RP = { t0: Date.now(), done: false }; recProg();
+  var iv = setInterval(recProg, 250), polls = 0;
+  function finish(s){ clearInterval(iv); clearInterval(pv); if (!RP) return; try { localStorage.setItem('rSyncMs', String(Math.max(4000, Math.min(120000, Date.now() - RP.t0)))); } catch (e) {}
+    RP.done = true; RP.msg = s && s.lastMsg || ''; recProg(); setTimeout(function(){ RP = null; recProg(); }, 3000); }
+  var pv = setInterval(function(){ polls++;
+    rec().status().then(function(s){ recPaint(s); if ((s.lastRun || 0) >= RP.t0 - 500) finish(s); else if (polls > 60) finish(s); }, function(){}); }, 2000);
+  rec().syncNow().then(function(s){ recPaint(s); }, function(e){ clearInterval(iv); clearInterval(pv); RP = null; recProg(); recErr(e); });
+};
 
 /* ---------- עדכון גרסה ---------- */
 function newer(a, b){ // האם a חדשה מ-b
@@ -336,9 +367,12 @@ function checkUpdate(manual){
 }
 
 /* ---------- הודעה קטנה ---------- */
+var TT = null;
 function toast(t, btn, fn){
-  $('tMsg').textContent = t; var b = $('tBtn'); b.textContent = btn;
-  b.onclick = function(){ hideToast(); fn(); };
+  $('tMsg').textContent = t; var b = $('tBtn');
+  clearTimeout(TT);
+  if (btn) { b.textContent = btn; b.style.display = ''; b.onclick = function(){ hideToast(); if (fn) fn(); }; }
+  else { b.style.display = 'none'; b.onclick = null; TT = setTimeout(hideToast, 4000); }   // הודעה בלי פעולה נסגרת לבד
   $('toast').style.display = 'flex';
 }
 function hideToast(){ $('toast').style.display = 'none'; }
