@@ -124,6 +124,15 @@ public class RecSyncPlugin extends Plugin {
 
     @PermissionCallback private void callLogDone(PluginCall call) {
         if (getPermissionState("contacts") == PermissionState.GRANTED) RecSyncCore.prefs(getContext()).edit().putLong("contactsAt", 0).apply();
+        else {
+            // אנדרואיד כבר לא מציג את חלון הבקשה (נדחה בעבר): פותחים ישר את דף ההרשאות של האפליקציה בהגדרות
+            try {
+                android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", getContext().getPackageName(), null));
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Exception ignored) { }
+        }
         schedule(getContext()); now(getContext());
         resolveStatus(call);
     }

@@ -302,7 +302,7 @@ function recPaint(s){
 function recErr(e){ toast('לא הצליח: ' + (e && e.message || e)); }
 function recRefresh(){ if(!rec()) return; $('recBox').style.display = 'block'; rec().status().then(recPaint, function(){}); }
 window.recPick = function(){ rec().pickFolder().then(recPaint, recErr); };
-window.recLog = function(){ rec().askCallLog().then(function(s){ recPaint(s); if(!s.callLog) toast('אין הרשאה. אפשר לתת אותה בהגדרות הטלפון ← אפליקציות ← ' + (INFO.name || 'האפליקציה') + ' ← הרשאות ← יומן שיחות.'); }, recErr); };
+window.recLog = function(){ rec().askCallLog().then(function(s){ recPaint(s); if(!s.callLog || !s.contacts) toast('נפתח דף ההרשאות של האפליקציה: לוחצים "הרשאות" ← "אנשי קשר" ← "אפשר", ואז "יומן שיחות" ← "אפשר".'); }, recErr); };
 window.recToggle = function(){
   var on = !(window.REC && window.REC.enabled);
   if(on && !(window.REC && window.REC.hasFolder)){ toast('קודם בוחרים את תיקיית ההקלטות (שלב 1).'); return; }

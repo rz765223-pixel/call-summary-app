@@ -298,29 +298,53 @@ public class RecSyncCore {
         p.edit().putLong("missedSince", until).apply();
     }
 
-    /** פעם ביום: שמות ומספרים מאנשי הקשר של הטלפון, כדי שכל שיחה תזוהה בשם */
+    /** פעם ביום: כל אנשי הקשר במכשיר (מכל חשבונות הגוגל שבו) – שם, מספר ומייל – כדי שכל שיחה, הודעה ומייל יזוהו.
+        נשלח בחלקים של 3,000, בלי מגבלה על הכמות. */
     static void phoneContacts(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         String url = p.getString("url", null), key = p.getString("key", null);
         if (url == null || key == null) return;
         if (c.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return;
         long now = System.currentTimeMillis();
-        if (now - p.getLong("contactsAt", 0) < 23 * 3600_000L) return;
-        JSONArray list = new JSONArray();
-        String[] cols = { android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER };
+        boolean first = p.getInt("contactsVer", 0) < 2;   // גרסה חדשה: שולחים מיד את כל הרשימה
+        if (!first && now - p.getLong("contactsAt", 0) < 23 * 3600_000L) return;
+        java.util.Map<Long, String> mail = new java.util.HashMap<>(), mailName = new java.util.HashMap<>();
+        String[] ec = { android.provider.ContactsContract.CommonDataKinds.Email.CONTACT_ID, android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS,
+                android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME };
+        try (Cursor cur = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI, ec, null, null, null)) {
+            if (cur != null) while (cur.moveToNext()) { long id = cur.getLong(0); String a = cur.getString(1);
+                if (a != null && !mail.containsKey(id)) { mail.put(id, a); mailName.put(id, cur.getString(2)); } }
+        } catch (Exception ignored) { }
+        JSONArray list = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>(); java.util.Set<Long> withPhone = new java.util.HashSet<>();
+        String[] cols = { android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID };
         try (Cursor cur = c.getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null, null)) {
             if (cur == null) return;
-            while (cur.moveToNext() && list.length() < 5000) {
-                String n = cur.getString(0), num = cur.getString(1);
+            while (cur.moveToNext()) {
+                String n = cur.getString(0), num = cur.getString(1); long id = cur.getLong(2);
                 if (n == null || num == null) continue;
-                JSONArray r = new JSONArray(); r.put(n); r.put(num); list.put(r);
+                if (!seen.add(n + "|" + tail(num))) continue;   // אותו אדם שמור בכמה חשבונות = פעם אחת
+                withPhone.add(id);
+                JSONArray r = new JSONArray(); r.put(n); r.put(num); r.put(mail.containsKey(id) ? mail.get(id) : ""); list.put(r);
             }
         }
+        for (java.util.Map.Entry<Long, String> e : mail.entrySet()) {   // אנשי קשר עם מייל בלבד
+            if (withPhone.contains(e.getKey())) continue;
+            String n = mailName.get(e.getKey()); if (n == null) n = "";
+            if (!seen.add(n + "|" + e.getValue())) continue;
+            JSONArray r = new JSONArray(); r.put(n); r.put(""); r.put(e.getValue()); list.put(r);
+        }
         if (list.length() == 0) return;
-        JSONArray args = new JSONArray(); args.put(list);
-        JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appPhoneContacts"); req.put("args", args);
-        JSONObject res = post(url, req.toString());
-        if (res.optBoolean("ok", false)) p.edit().putLong("contactsAt", now).putInt("contactsCount", list.length()).apply();
+        int size = 3000, parts = (list.length() + size - 1) / size;
+        for (int i = 0; i < parts; i++) {
+            JSONArray chunk = new JSONArray();
+            for (int j = i * size; j < Math.min(list.length(), (i + 1) * size); j++) chunk.put(list.get(j));
+            JSONArray args = new JSONArray(); args.put(chunk); args.put(device(c)); args.put(i); args.put(parts);
+            JSONObject req = new JSONObject(); req.put("k", key); req.put("fn", "appPhoneContacts"); req.put("args", args);
+            JSONObject res = post(url, req.toString());
+            if (!res.optBoolean("ok", false)) return;   // ננסה שוב בבדיקה הבאה
+        }
+        p.edit().putLong("contactsAt", now).putInt("contactsCount", list.length()).putInt("contactsVer", 2).apply();
     }
 
     /** שולח לשרת את הודעות הוואטסאפ שנאספו מההתראות */
