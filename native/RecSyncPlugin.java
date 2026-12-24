@@ -255,6 +255,33 @@ public class RecSyncPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** הורדת גרסה חדשה (APK) והפעלת מסך ההתקנה של אנדרואיד – בלי דפדפן */
+    @PluginMethod public void downloadApk(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || !url.startsWith("https://github.com/")) { call.reject("כתובת לא תקינה"); return; }
+        final Context ctx = getContext();
+        android.app.DownloadManager dm = (android.app.DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+        android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle("עדכון לאפליקציה").setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(ctx, android.os.Environment.DIRECTORY_DOWNLOADS, "update-" + System.currentTimeMillis() + ".apk");
+        final long id = dm.enqueue(rq);
+        android.content.BroadcastReceiver br = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent in) {
+                if (in.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                try { c.unregisterReceiver(this); } catch (Exception ignored) { }
+                Uri u = dm.getUriForDownloadedFile(id);
+                if (u == null) return;
+                Intent inst = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { c.startActivity(inst); } catch (Exception ignored) { }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(br, f, Context.RECEIVER_EXPORTED); else ctx.registerReceiver(br, f);
+        call.resolve();
+    }
+
     @PluginMethod public void syncNow(PluginCall call) {
         now(getContext());
         resolveStatus(call);
