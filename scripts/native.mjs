@@ -18,7 +18,7 @@ if (fs.existsSync('brand/drawable/ic_stat_bird.xml')) {
 }
 const mf = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(mf, 'utf8');
-for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'])
+for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.REQUEST_INSTALL_PACKAGES'])
   if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
 // שירות קריאת התראות וואטסאפ (פעיל רק אחרי אישור "גישה להתראות" בהגדרות הטלפון)
 if (!m.includes('WaListener'))

@@ -12,7 +12,8 @@ html,body{margin:0;height:100%;background:var(--card);font:16px/1.5 system-ui,"S
 #top{position:fixed;top:0;left:0;right:0;height:var(--safe-area-inset-top,env(safe-area-inset-top));background:var(--head);z-index:2}
 #bot{position:fixed;bottom:0;left:0;right:0;height:var(--safe-area-inset-bottom,env(safe-area-inset-bottom));background:var(--card);z-index:2}
 #ui{position:fixed;top:var(--safe-area-inset-top,env(safe-area-inset-top));bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom));left:var(--safe-area-inset-left,env(safe-area-inset-left));right:var(--safe-area-inset-right,env(safe-area-inset-right));width:calc(100% - var(--safe-area-inset-left,env(safe-area-inset-left)) - var(--safe-area-inset-right,env(safe-area-inset-right)));height:calc(100% - var(--safe-area-inset-top,env(safe-area-inset-top)) - var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));border:0;display:none;background:var(--card)}
-.scr{position:fixed;inset:0;padding:calc(24px + var(--safe-area-inset-top,env(safe-area-inset-top))) 22px calc(24px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));display:none;flex-direction:column;align-items:center;justify-content:center;background:#f6f6f4;overflow:auto;z-index:3}
+.scr{position:fixed;inset:0;padding:calc(24px + var(--safe-area-inset-top,env(safe-area-inset-top))) 22px calc(24px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom)));display:none;flex-direction:column;align-items:center;justify-content:flex-start;background:#f6f6f4;overflow:auto;z-index:3}
+.scr>.box{margin-top:auto;margin-bottom:auto}
 .scr.on{display:flex}
 .box{width:100%;max-width:440px;background:#fff;border-radius:22px;padding:22px;box-shadow:0 4px 24px rgba(0,0,0,.08)}
 h1{font-size:22px;margin:0 0 6px}
@@ -156,6 +157,11 @@ window.appCall = function(fn, args){
 };
 
 /* ---------- פתיחת קישורים (טלפון, וואטסאפ, מייל, מפות) באפליקציה המתאימה ---------- */
+// הורדה והתקנה של גרסה חדשה בתוך האפליקציה (גם בטלפון בלי דפדפן). אם לא נתמך – פותחים את הקישור כרגיל
+window.installApk = function(u){
+  try{ var r = rec(); if (r && r.downloadApk){ toast('מוריד את הגרסה החדשה… כשתסתיים ייפתח מסך ההתקנה'); r.downloadApk({ url: u }).catch(function(){ appOpen(u); }); return; } }catch(_){}
+  appOpen(u);
+};
 window.appOpen = function(u){
   if(!u) return;
   var a = document.createElement('a'); a.href = u; a.target = '_top'; a.rel = 'noopener';
@@ -361,7 +367,7 @@ function checkUpdate(manual){
     var apk = ((j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name); })[0] || {}).browser_download_url || j.download_url || j.html_url;
     if(ver && newer(ver, INFO.version)){
       msg('יש גרסה חדשה: ' + ver);
-      toast('יש גרסה חדשה לאפליקציה (' + String(ver).replace(/^v/,'') + ')', 'הורדה', function(){ appOpen(apk); });
+      toast('יש גרסה חדשה לאפליקציה (' + String(ver).replace(/^v/,'') + ')', 'הורדה והתקנה', function(){ installApk(apk); });
     } else msg('האפליקציה מעודכנת.');
   }).catch(function(){ msg('לא הצלחתי לבדוק עדכון כרגע.'); });
 }
