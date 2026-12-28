@@ -96,6 +96,46 @@ public class RecSyncPlugin extends Plugin {
         resolveStatus(call);
     }
 
+    /** העלאה ידנית של הקלטה אחת (למשל הקלטה ישנה): בוחרים קובץ, והוא נשלח לתמלול */
+    @PluginMethod public void pickUpload(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("audio/*");
+        startActivityForResult(call, i, "uploadPicked");
+    }
+
+    @ActivityCallback private void uploadPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) { call.reject("לא נבחר קובץ"); return; }
+        final Uri u = result.getData().getData();
+        final Context ctx = getContext();
+        new Thread(() -> {
+            try {
+                String name = "recording.m4a"; long modified = System.currentTimeMillis(), size = 0;
+                try (android.database.Cursor cur = ctx.getContentResolver().query(u, new String[]{ android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE }, null, null, null)) {
+                    if (cur != null && cur.moveToFirst()) { if (cur.getString(0) != null) name = cur.getString(0); size = cur.getLong(1); }
+                }
+                try (android.database.Cursor cur = ctx.getContentResolver().query(u, new String[]{ DocumentsContract.Document.COLUMN_LAST_MODIFIED }, null, null, null)) {
+                    if (cur != null && cur.moveToFirst() && cur.getLong(0) > 0) modified = cur.getLong(0);
+                } catch (Exception ignored) { }
+                if (size > RecSyncCore.MAX_BYTES) { call.reject("הקובץ גדול מדי (מעל 25MB)"); return; }
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = ctx.getContentResolver().openInputStream(u)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); }
+                android.content.SharedPreferences p = RecSyncCore.prefs(ctx);
+                String url = p.getString("url", null), key = p.getString("key", null);
+                if (url == null || key == null) { call.reject("האפליקציה לא מחוברת לשרת"); return; }
+                org.json.JSONObject meta = RecSyncCore.callMeta(ctx, modified);
+                meta.put("modified", modified); meta.put("size", bo.size()); meta.put("manual", true);
+                org.json.JSONArray args = new org.json.JSONArray();
+                args.put(name); args.put(android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)); args.put(meta);
+                org.json.JSONObject req = new org.json.JSONObject();
+                req.put("k", key); req.put("fn", "appUploadRecording"); req.put("args", args);
+                org.json.JSONObject res = RecSyncCore.post(url, req.toString());
+                if (!res.optBoolean("ok", false)) { call.reject("שגיאה מהשרת: " + res.optString("err", "לא ידוע")); return; }
+                JSObject o = new JSObject(); o.put("ok", true); o.put("name", name); call.resolve(o);
+            } catch (Exception e) { call.reject("ההעלאה נכשלה: " + e.getMessage()); }
+        }).start();
+    }
+
     /** תיקיית המדיה של וואטסאפ: פותח את הבורר ישר על Android/media */
     @PluginMethod public void pickWaFolder(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
@@ -253,6 +293,33 @@ public class RecSyncPlugin extends Plugin {
         }
         o.put("text", text);
         call.resolve(o);
+    }
+
+    /** הורדת גרסה חדשה (APK) והפעלת מסך ההתקנה של אנדרואיד – בלי דפדפן */
+    @PluginMethod public void downloadApk(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || !url.startsWith("https://github.com/")) { call.reject("כתובת לא תקינה"); return; }
+        final Context ctx = getContext();
+        android.app.DownloadManager dm = (android.app.DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+        android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle("עדכון לאפליקציה").setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(ctx, android.os.Environment.DIRECTORY_DOWNLOADS, "update-" + System.currentTimeMillis() + ".apk");
+        final long id = dm.enqueue(rq);
+        android.content.BroadcastReceiver br = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent in) {
+                if (in.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                try { c.unregisterReceiver(this); } catch (Exception ignored) { }
+                Uri u = dm.getUriForDownloadedFile(id);
+                if (u == null) return;
+                Intent inst = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { c.startActivity(inst); } catch (Exception ignored) { }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(br, f, Context.RECEIVER_EXPORTED); else ctx.registerReceiver(br, f);
+        call.resolve();
     }
 
     @PluginMethod public void syncNow(PluginCall call) {
