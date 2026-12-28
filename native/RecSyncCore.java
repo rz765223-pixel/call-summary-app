@@ -429,9 +429,14 @@ public class RecSyncCore {
             files.sort((a, b) -> Long.compare(a.modified, b.modified));
             long now = System.currentTimeMillis();
             int sent = 0, waiting = 0;
+            // קבצים ישנים שכבר היו בתיקייה כשהתחלנו – לא מעלים. קובץ שנכנס לתיקייה אחר כך (גם אם התאריך שלו ישן,
+            // למשל הקלטה שהעתקת) – כן מעלים. בפעם הראשונה רושמים את כל הישנים שכבר שם.
+            boolean seed = !p.contains("seenOld");
+            Set<String> seenOld = new HashSet<>(p.getStringSet("seenOld", new HashSet<>()));
+            if (seed) for (F f : files) if (f.modified < since) seenOld.add(f.name + "|" + f.size);
             for (F f : files) {
                 String sig = f.name + "|" + f.size;
-                if (f.modified < since || done.contains(sig)) continue;
+                if (done.contains(sig) || (f.modified < since && seenOld.contains(sig))) continue;
                 if (now - f.modified < MIN_AGE_MS) continue;            // אולי עוד נכתבת
                 if (f.size > MAX_BYTES) { done.add(sig); continue; }
                 if (sent >= MAX_PER_RUN) { waiting++; continue; }
@@ -458,7 +463,7 @@ public class RecSyncCore {
                     return sent;
                 }
             }
-            p.edit().putStringSet("done", new HashSet<>(done)).apply();
+            p.edit().putStringSet("done", new HashSet<>(done)).putStringSet("seenOld", seenOld).apply();
             note(c, sent > 0 ? "הועלו " + sent + " הקלטות" + (waiting > 0 ? ", עוד " + waiting + " בתור" : "")
                     : (waiting > 0 ? waiting + " הקלטות בתור" : "אין הקלטות חדשות"));
             return sent;
