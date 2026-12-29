@@ -18,7 +18,7 @@ if (fs.existsSync('brand/drawable/ic_stat_bird.xml')) {
 }
 const mf = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(mf, 'utf8');
-for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.REQUEST_INSTALL_PACKAGES'])
+for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.READ_PHONE_STATE'])
   if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
 // שירות קריאת התראות וואטסאפ (פעיל רק אחרי אישור "גישה להתראות" בהגדרות הטלפון)
 if (!m.includes('WaListener'))
@@ -27,6 +27,12 @@ if (!m.includes('WaListener'))
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+    </application>`);
+// סיום שיחה → העלאה מהירה של ההקלטה
+if (!m.includes('CallEndReceiver'))
+  m = m.replace('</application>', `        <receiver android:name=".CallEndReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.PHONE_STATE" /></intent-filter>
+        </receiver>
     </application>`);
 // הכתבה קולית: מותר לפנות לשירות הדיבור של גוגל (אנדרואיד 11+)
 if (!m.includes('RECOGNIZE_SPEECH'))
