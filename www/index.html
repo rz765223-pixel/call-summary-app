@@ -420,6 +420,7 @@ if(Cap.App){
     if($('sSet').classList.contains('on')){ closeSettings(); return; }
     var w = frame.contentWindow, d = frame.contentDocument;
     try{
+      if(typeof w.x41Back==='function' && w.x41Back()) return;   // כל חלון קופץ של המסכים נסגר קודם
       if(d.querySelector('#brSheet .sheet')){ w.closeBrand(); return; }
       if(d.querySelector('#sheet .sheet')){ w.closeSheet(); return; }
       if(w.EDIT){ w.EDIT = null; w.render(); return; }
