@@ -38,7 +38,7 @@ import org.json.JSONObject;
 import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(name = "RecSync", permissions = {
-    @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG }),
+    @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE }),
     @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
     @Permission(alias = "notif", strings = { "android.permission.POST_NOTIFICATIONS" })
 })
