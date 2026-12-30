@@ -326,4 +326,18 @@ public class RecSyncPlugin extends Plugin {
         now(getContext());
         resolveStatus(call);
     }
+
+    /** רטט קצר ועדין לאישור או לדחייה. לא דורש הרשאה, ומכבד את הגדרת הרטט של המכשיר. */
+    @PluginMethod public void haptic(PluginCall call) {
+        final boolean no = "no".equals(call.getString("kind", "ok"));
+        getActivity().runOnUiThread(() -> {
+            try {
+                int k = android.os.Build.VERSION.SDK_INT >= 30
+                    ? (no ? android.view.HapticFeedbackConstants.REJECT : android.view.HapticFeedbackConstants.CONFIRM)
+                    : android.view.HapticFeedbackConstants.VIRTUAL_KEY;
+                getBridge().getWebView().performHapticFeedback(k);
+            } catch (Exception ignored) { }
+        });
+        call.resolve();
+    }
 }
