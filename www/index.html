@@ -322,6 +322,7 @@ window.recWa = function(){ recConn(); rec().setWa({ on: !(window.REC && window.R
 document.addEventListener('visibilitychange', function(){ if(!document.hidden && $('sSet').classList.contains('on')) recRefresh(); });
 window.appTtsVoices = function(){ if(!rec()||!rec().voices) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().voices(); };
 window.appTtsSpeak = function(text, o){ o=o||{}; if(!rec()||!rec().speak) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().speak({ text: String(text||''), voice: o.voice||'', rate: +o.rate||1, pitch: +o.pitch||1 }); };
+window.appHaptic = function(k){ try { var r=rec(); if(r&&r.haptic) r.haptic({ kind: k==='no'?'no':'ok' }).catch(function(){}); } catch(_){} };
 window.appVoice = function(){ if(!rec()) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().listen({ lang: 'he-IL' }).then(function(r){ return r && r.text || ''; }); };
 window.recNotify = function(){ recConn(); rec().setNotify({ on: !(window.REC && window.REC.notify) }).then(recPaint, recErr); };
 /* העלאה ידנית של קובץ הקלטה אחד – למשל הקלטה ישנה שהעתקת לטלפון */
