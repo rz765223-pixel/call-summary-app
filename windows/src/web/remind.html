@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he"><head><meta charset="utf-8"><title>תזכורת</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{font:15px/1.45 "Segoe UI",system-ui,Arial,sans-serif;color:#1d1d1b;background:#fff;border:2px solid #306573;overflow:auto;padding:10px 14px}
+.r{padding:8px 0 12px}.r+.r{border-top:1px solid #e6e5e0}
+small{color:#6b6b66;font-size:13px}b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:17px;margin:2px 0 10px}
+.g{display:flex;gap:6px;flex-wrap:wrap}button{font:600 14px "Segoe UI",system-ui,sans-serif;border:0;border-radius:10px;padding:0 12px;min-height:38px;background:#efeee9;color:#1d1d1b;cursor:pointer}
+.p{background:#306573;color:#fff}button:hover{filter:brightness(.94)}button:focus-visible{outline:2px solid #dea055;outline-offset:2px}
+</style></head><body><main id="m" role="alert"></main><audio id="a" src="chime.wav"></audio>
+<script>
+var B = window.BizWin, m = document.getElementById('m');
+function E(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); }
+B.on(function(n, d){ if (n !== 'bell') return;
+  m.innerHTML = d.on.map(function(o){ var w = new Date(o.w), old = Date.now() - o.w > 72e6, k = E(o.w + '|' + o.t);
+    var t = (old ? w.getDate() + '/' + (w.getMonth() + 1) + ' ' : '') + ('0' + w.getHours()).slice(-2) + ':' + ('0' + w.getMinutes()).slice(-2);
+    return '<div class="r"><small>תזכורת ל-' + t + (o.n ? ' · ' + E(o.n) : '') + '</small><b>' + E(o.t) + '</b><div class="g" data-k="' + k + '">' +
+      (String(o.r)[0] === '-' ? '' : '<button class="p" data-w="done">בוצע</button>') + '<button data-w="later">עוד 10 דקות</button>' + (o.p ? '<button data-w="call">התקשר</button>' : '') + '<button data-w="open">פתיחה</button><button data-w="close">סגירה</button></div></div>'; }).join('');
+  B.call('bellSize', m.offsetHeight + 24);
+  if (d.ring){ var a = document.getElementById('a'), i = 0; a.onended = function(){ if (++i < 2) a.play().catch(function(){}); }; a.currentTime = 0; a.play().catch(function(){}); }
+});
+m.addEventListener('click', function(ev){ var b = ev.target.closest('[data-w]'); if (b) B.call('bell', { what: b.dataset.w, k: b.parentNode.dataset.k }); });
+</script></body></html>

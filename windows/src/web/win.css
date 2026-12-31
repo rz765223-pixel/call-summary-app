@@ -1,0 +1,15 @@
+#toast,#rProg{bottom:28px}
+.box h2{font-size:17px;margin:22px 0 6px}
+#recBox{border-top:1px solid #e3e3df;margin-top:18px}
+#sSet .box{max-width:560px}
+.w-sw{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0;padding:10px 0;border-bottom:1px solid #eeede8;color:#1d1d1b;font-size:15px;cursor:pointer}
+.w-sw b{display:block;font-weight:600}.w-sw small,.w-card small{display:block;color:#6b6b66;font-size:13px}
+.w-sw input{appearance:none;width:44px;height:26px;padding:0;border:0;border-radius:99px;background:#cfcec8;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.w-sw input::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:right .15s}
+.w-sw input:checked{background:var(--acc)}.w-sw input:checked::after{right:21px}
+.w-sw select{font:inherit;font-size:14px;padding:8px 10px;border:1px solid #dcdbd5;border-radius:10px;background:#fff;color:#1d1d1b}
+.w-card{background:#f6f6f4;border-radius:12px;padding:12px;margin-top:12px}.w-del{color:#a5442f}
+.w-st{background:#f0f5f3;border-radius:10px;padding:8px 12px;font-size:14px}
+.w-keys{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:14px}
+.w-keys kbd{display:inline-block;font:600 12px system-ui;background:#efeee9;border-radius:6px;padding:3px 7px;margin-inline-end:8px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
