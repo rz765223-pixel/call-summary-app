@@ -155,7 +155,7 @@ public class Remind extends BroadcastReceiver {
         long[] buzz = { 0, 400, 200, 400, 200, 600 };
         // לפי "צלצול והקראה": בשעות השקט או בזמן הקלטת פגישה רק רטט. ואם בחרת שתזכורת תצלצל גם כשהטלפון על שקט: כמו שעון מעורר
         JSONObject set = Quiet.get(c); boolean loud = set.optBoolean("remLoud");
-        boolean quiet = Meet.live != null || (!set.optBoolean("remNight", true) && Quiet.now(c));
+        boolean quiet = Quiet.remind(c);
         String chan = quiet ? "remindq" : loud ? "remindl" : "remind1";
         if (quiet) sound = null;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -178,6 +178,7 @@ public class Remind extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVibrate(buzz).setAutoCancel(true)
                 .setContentIntent(open(c, o.optString("r"), code));
+        if (Quiet.still(c)) b.setSilent(true);
         if (sound != null) { if (loud) b.setSound(sound, android.media.AudioManager.STREAM_ALARM); else b.setSound(sound); }
         if (!tel.isEmpty()) b.addAction(android.R.drawable.sym_action_call, "התקשר",
                 PendingIntent.getActivity(c, code + 1, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(tel))), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
