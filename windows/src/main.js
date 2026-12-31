@@ -37,6 +37,10 @@ function start() {
   const PERM = ['media', 'display-capture', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'speaker-selection'];
   ses.setPermissionRequestHandler((wc, perm, cb, d) => cb(PERM.includes(perm) && mine(wc.getURL()) && !(d.mediaTypes || []).includes('video')));
   ses.setPermissionCheckHandler((wc, perm, origin) => PERM.includes(perm) && (mine(origin) || !!wc && mine(wc.getURL())));
+  // הקריאות לשרת יוצאות מכתובת פנימית (app://) שגוגל לא מכיר. מסירים אותה מהבקשה, ומתירים למסכים לקרוא את התשובה
+  const G = { urls: ['https://script.google.com/*', 'https://script.googleusercontent.com/*'].concat(process.env.BIZMIND_DATA ? ['http://127.0.0.1/*'] : []) };
+  ses.webRequest.onBeforeSendHeaders(G, (d, cb) => { const h = d.requestHeaders; for (const k of Object.keys(h)) if (/^(origin|referer)$/i.test(k)) delete h[k]; cb({ requestHeaders: h }); });
+  ses.webRequest.onHeadersReceived(G, (d, cb) => { const h = d.responseHeaders || {}; for (const k of Object.keys(h)) if (/^access-control-allow-origin$/i.test(k)) delete h[k]; h['Access-Control-Allow-Origin'] = ['*']; cb({ responseHeaders: h }); });
   // הקול של המחשב (המשתתפים בפגישה) – רק לחלון ההקלטה
   ses.setDisplayMediaRequestHandler((q, cb) => {
     if (!rec || !q.frame || !q.frame.url.startsWith(ORIGIN + 'recorder.html')) { cb({}); return; }
@@ -415,7 +419,7 @@ const API = {
   recDrop() { const p = recFile; recFile = null; if (p) fs.promises.unlink(p).catch(() => { }); },
   recClose() { if (rec) rec.close(); },
   orphan(o) { const x = orphans().find(y => y.path === o.path); if (!x) return status(); if (o.del) fs.unlinkSync(x.path); else recUpload(x.path, o.title || 'שלא הסתיימה', x.date); return status(); },
-  clip() { const t = clipboard.readText(); return /https:\/\/script\.google\.com\/\S+\/exec/.test(t) && /\b[0-9a-f]{64}\b/i.test(t) ? t : ''; },
+  async clip() { const t = String(await clipboard.readText()); return /https:\/\/script\.google\.com\/\S+\/exec/.test(t) && /\b[0-9a-f]{64}\b/i.test(t) ? t : ''; },
   clipClear() { clipboard.clear(); },
   update() { if (!au) return { state: 'none' }; if (upd.state === 'ready' || upd.state === 'down') return upd; return au.checkForUpdates().then(() => upd, () => ({ state: 'err' })); },
   install() { if (rec) throw new Error('קודם מסיימים את ההקלטה'); if (au && upd.state === 'ready') { quitting = true; au.quitAndInstall(true, true); } },

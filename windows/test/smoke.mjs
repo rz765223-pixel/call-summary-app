@@ -6,9 +6,11 @@ fs.mkdirSync(OUT, { recursive: true });
 const UI = process.env.BIZMIND_UI ? fs.readFileSync(process.env.BIZMIND_UI, 'utf8') : `<!DOCTYPE html><html dir="rtl"><head><style>:root{--head:#306573;--card:#fff;--acc:#306573;--line:#ddd;--ink:#222}.bnav{position:fixed;bottom:0;left:0;right:0;display:flex}</style></head><body><main id="main"><h1>משימות</h1><input id="i"></main><nav class="bnav"><button class="tab on">משימות</button></nav>
 <script>var DATA=null,VIEW='tasks',log=[];google.script.run.withSuccessHandler(function(d){DATA=JSON.parse(d);}).appData();function x10Quick(){log.push('quick')}function x62Go(r){log.push('task'+r);return true}function x41Back(){log.push('back');return true}function load(){log.push('load')}</script></body></html>`;
 const data = process.env.BIZMIND_DATA_JSON ? fs.readFileSync(process.env.BIZMIND_DATA_JSON, 'utf8') : JSON.stringify({ tasks: [] });
-let down = false, reminders = [];
+let down = false, last = {}, seq = 0, origins = [];
+let reminders = [];
 const srv = http.createServer((q, s) => { let b = ''; q.on('data', c => b += c).on('end', () => {
-  const H = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }; if (down) { q.socket.destroy(); return; }
+  if (down) { q.socket.destroy(); return; } if (q.headers.origin) origins.push(q.headers.origin); if (q.url === '/exec') { s.writeHead(302, { Location: '/echo' + ++seq }); last[seq] = b; s.end(); return; } b = last[q.url.slice(5)];   // כמו Apps Script: POST ואז הפניה
+  const H = { 'Content-Type': 'application/json' }; 
   const r = JSON.parse(b || '{}'); calls.push(r); const send = o => { s.writeHead(200, H); s.end(JSON.stringify(o)); };
   if (r.k !== KEY) return send({ ok: false, err: 'המכשיר לא מחובר', auth: true });
   const R = { __hello: () => ({ server: '1.3', brand: {}, updateUrl: '' }), __ui: () => ({ html: UI, v: '1' }), appData: () => data, appReminders: () => reminders, appRemindDone: () => ({ ok: true }), appCallNews: () => ({ now: Date.now(), items: [] }), appUploadRecording: a => ({ ok: true, name: a[0] }), dzData: () => process.env.BIZMIND_DZ || '{}' }[r.fn];
@@ -23,6 +25,7 @@ let code = 0;
 try {
   const w = await winOf('index.html'); await w.waitForSelector('#sConnect.on'); await w.screenshot({ path: OUT + '/1-connect.png' });
   assert.equal(await w.evaluate(() => typeof window.Capacitor + typeof window.appVoice), 'undefinedundefined'); assert.equal(await w.evaluate(() => typeof require), 'undefined'); step('מסך חיבור');
+  await app.evaluate(({ clipboard }, k) => clipboard.writeText('https://script.google.com/macros/s/TEST/exec\n' + k), KEY); await until(() => w.evaluate(k => document.getElementById('iKey').value === k && /TEST\/exec$/.test(document.getElementById('iUrl').value), KEY)); step('זיהוי שתי השורות שהועתקו');
   await w.evaluate(([u, k]) => { localStorage.setItem('cs_conn', JSON.stringify({ u, k })); location.reload(); }, [URL_, KEY]);
   await until(() => w.evaluate(() => { const f = document.getElementById('ui'); return f.style.display === 'block' && f.contentWindow.DATA && !!f.contentDocument.getElementById('wCss'); }).catch(() => 0)); await w.waitForTimeout(1500);
   await w.screenshot({ path: OUT + '/2-main.png' });
@@ -49,6 +52,7 @@ try {
   console.log('  מקורות:', await r.evaluate(() => Object.keys(X.an).map(k => ({ 1: 'מיקרופון', 2: 'קול המחשב' })[k]).join(' + ')), '| הודעה:', await r.locator('#err').innerText() || 'אין');
   await r.click('#stop'); await r.waitForSelector('#s3:not([hidden])'); const m = await until(() => calls.filter(c => c.fn === 'appUploadRecording')[1]);
   const mp3 = Buffer.from(m.args[1], 'base64'); assert.equal(m.args[0], 'פגישה משה כהן, הצעת מחיר.mp3'); assert.ok(mp3.length > 15000, 'גודל ' + mp3.length); assert.equal(mp3[0], 0xff); fs.writeFileSync(OUT + '/meeting.mp3', mp3); await r.click('#bye').catch(() => { }); step('הקלטת פגישה: ' + mp3.length + ' בייטים של mp3');
+  assert.deepEqual(origins, []); step('השרת לא רואה כתובת פנימית');
   // הגדרות, Esc, וסגירה לרקע
   await w.evaluate(() => showSettings()); await w.waitForSelector('#wKey'); await w.waitForTimeout(400); await w.screenshot({ path: OUT + '/6-settings.png' }); await w.keyboard.press('Escape'); assert.equal(await w.evaluate(() => document.getElementById('sSet').classList.contains('on')), false); step('הגדרות ו-Esc');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('index')).close()); assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('index')).isVisible()), false); step('סגירת החלון משאירה את התוכנה ברקע');
