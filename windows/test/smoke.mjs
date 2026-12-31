@@ -48,10 +48,11 @@ try {
   assert.match(await w.evaluate(() => window.BizWin.call('dropped', { name: 'x.exe', data: new Uint8Array(5) })), /לא קובץ הקלטה/);
   // הקלטת פגישה
   await w.evaluate(() => window.BizWin.call('recorder')); const r = await winOf('recorder.html'); await r.waitForSelector('#go'); await r.screenshot({ path: OUT + '/4-rec.png' });
-  await r.click('#go'); await r.waitForSelector('#s2:not([hidden])', { timeout: 20000 }); await r.fill('#title', 'משה כהן, הצעת מחיר'); await r.waitForTimeout(6500); await r.screenshot({ path: OUT + '/5-rec.png' });
+  await r.click('#go'); await r.waitForSelector('#s2:not([hidden])', { timeout: 20000 }); await r.fill('#title', 'משה כהן, הצעת מחיר'); await r.waitForTimeout(3500); await r.evaluate(() => roll(X)); await r.waitForTimeout(3500); await r.screenshot({ path: OUT + '/5-rec.png' });
   console.log('  מקורות:', await r.evaluate(() => Object.keys(X.an).map(k => ({ 1: 'מיקרופון', 2: 'קול המחשב' })[k]).join(' + ')), '| הודעה:', await r.locator('#err').innerText() || 'אין');
-  await r.click('#stop'); await r.waitForSelector('#s3:not([hidden])'); const m = await until(() => calls.filter(c => c.fn === 'appUploadRecording')[1]);
-  const mp3 = Buffer.from(m.args[1], 'base64'); assert.equal(m.args[0], 'פגישה משה כהן, הצעת מחיר.mp3'); assert.ok(mp3.length > 15000, 'גודל ' + mp3.length); assert.equal(mp3[0], 0xff); fs.writeFileSync(OUT + '/meeting.mp3', mp3); await r.click('#bye').catch(() => { }); step('הקלטת פגישה: ' + mp3.length + ' בייטים של mp3');
+  await r.click('#stop'); await r.waitForSelector('#s3:not([hidden])'); const m = await until(() => calls.filter(c => c.fn === 'appUploadRecording')[2]), m1 = calls.filter(c => c.fn === 'appUploadRecording')[1];
+  const mp3 = Buffer.from(m.args[1], 'base64'); assert.equal(m1.args[0], 'פגישה משה כהן, הצעת מחיר חלק 1.mp3'); assert.equal(m.args[0], 'פגישה משה כהן, הצעת מחיר חלק 2.mp3');
+  const [a, z] = [m1.args[2].meet, m.args[2].meet]; assert.equal(a.mid, z.mid); assert.deepEqual([a.part, a.last, z.part, z.last, z.title], [1, false, 2, true, 'משה כהן, הצעת מחיר']); assert.ok(mp3.length > 8000, 'גודל ' + mp3.length); assert.equal(mp3[0], 0xff); fs.writeFileSync(OUT + '/meeting.mp3', mp3); await r.click('#bye').catch(() => { }); step('הקלטת פגישה: ' + mp3.length + ' בייטים של mp3');
   assert.deepEqual(origins, []); step('השרת לא רואה כתובת פנימית');
   // הגדרות, Esc, וסגירה לרקע
   await w.evaluate(() => showSettings()); await w.waitForSelector('#wKey'); await w.waitForTimeout(400); await w.screenshot({ path: OUT + '/6-settings.png' }); await w.keyboard.press('Escape'); assert.equal(await w.evaluate(() => document.getElementById('sSet').classList.contains('on')), false); step('הגדרות ו-Esc');

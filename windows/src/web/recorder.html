@@ -57,7 +57,8 @@ function feed(x, f){
 }
 function put(x, o){ x.q = (x.q || Promise.resolve()).then(function(){ return B.call('recChunk', new Uint8Array(o)); }).catch(function(e){ if (!x.bad){ x.bad = 1; err('אי אפשר לשמור את ההקלטה במחשב: ' + e.message); } }); }
 function name(x, more){ return ($('title').value.trim() || 'במחשב') + (more || x.part > 1 ? ' חלק ' + x.part : ''); }
-function roll(x){ var t = name(x, true), d = x.t0; put(x, x.enc.flush()); x.enc = new lamejs.Mp3Encoder(1, 16000, 32); x.part++; x.t0 = Date.now(); x.q = x.q.then(function(){ return B.call('recSave', { title: t, date: d, next: true }); }); }
+function plain(){ return $('title').value.trim() || 'במחשב'; }
+function roll(x){ var t = name(x, true), d = x.t0, pl = plain(); put(x, x.enc.flush()); x.enc = new lamejs.Mp3Encoder(1, 16000, 32); x.part++; x.t0 = Date.now(); x.q = x.q.then(function(){ return B.call('recSave', { title: t, plain: pl, date: d, next: true }); }); }
 function level(a){ if (!a) return 0; var b = new Uint8Array(a.fftSize), m = 0; a.getByteTimeDomainData(b); for (var i = 0; i < b.length; i++) m = Math.max(m, Math.abs(b[i] - 128)); return Math.min(100, m * 1.6); }
 function tick(){ var s = Math.floor(X.all), h = Math.floor(s / 3600); $('t').textContent = (h ? h + ':' + ('0' + Math.floor(s / 60) % 60).slice(-2) : Math.floor(s / 60)) + ':' + ('0' + s % 60).slice(-2);
   $('m1').style.width = (X.hold ? 0 : level(X.an[1])) + '%'; $('m2').style.width = (X.hold ? 0 : level(X.an[2])) + '%'; }
@@ -65,6 +66,6 @@ $('go').onclick = begin;
 $('pause').onclick = function(){ X.hold = !X.hold; $('pause').textContent = X.hold ? 'המשך' : 'השהיה'; $('st').textContent = X.hold ? 'מושהה' : 'מקליט'; $('dot').className = 'dot' + (X.hold ? ' z' : ''); };
 $('stop').onclick = async function(){ var x = X; x.end = true; $('stop').disabled = true; off(x);
   if (x.all < 3){ await B.call('recDrop'); view('s1'); $('stop').disabled = false; err('ההקלטה קצרה מדי, ולכן לא נשמרה.'); return; }
-  put(x, x.enc.flush()); await x.q; try { await B.call('recSave', { title: name(x), date: x.t0 }); err(''); view('s3'); $('bye').focus(); } catch(e){ err(e.message); } $('stop').disabled = false; };
+  put(x, x.enc.flush()); await x.q; try { await B.call('recSave', { title: name(x), plain: plain(), date: x.t0 }); err(''); view('s3'); $('bye').focus(); } catch(e){ err(e.message); } $('stop').disabled = false; };
 $('bye').onclick = function(){ B.call('recClose'); };
 </script></body></html>

@@ -10,7 +10,7 @@
     "prepare-app": "node scripts/prepare.mjs",
     "start": "npm run prepare-app && electron .",
     "test": "node --test test/unit.test.mjs",
-    "smoke": "node test/smoke.mjs",
+    "smoke": "node scripts/prepare.mjs && node test/smoke.mjs",
     "dist": "npm run prepare-app && electron-builder --win --x64 --publish never"
   },
   "dependencies": {

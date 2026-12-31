@@ -344,10 +344,13 @@ function orphans() {
   return fs.readdirSync(recDir()).filter(f => /^\d+-\w+\.mp3$/.test(f)).map(f => path.join(recDir(), f)).filter(p => p !== recFile && !q.has(p) && fs.statSync(p).size > 8000)
     .map(p => ({ path: p, date: Number(path.basename(p, '.mp3').split('-')[0]) || fs.statSync(p).mtimeMs, mb: Math.round(fs.statSync(p).size / 104857.6) / 10 }));
 }
-function recUpload(p, title, date) {
+// לכל קובץ: לאיזו פגישה הוא שייך ואיזה חלק הוא. השרת מאחד לפי זה פגישה ארוכה לסיכום אחד. נשמר גם אם המחשב נכבה באמצע
+let meet = null;
+function meetOf(p, last, title) { const all = { ...S.get('meets', {}) }, m = all[p]; delete all[p]; S.set({ meets: all }); return m ? { mid: m.mid, part: m.part, last, title } : undefined; }
+function recUpload(p, title, date, last, plain) {
   // שם נקי: בלי תאריך או מספר ארוך, כדי שהשרת יזהה שזו פגישה ולא שיחת טלפון
   const t = String(title || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\d{4}-\d{2}-\d{2}/g, '').replace(/\d[\d\- ]{6,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 50) || 'במחשב';
-  enqueue({ path: p, name: 'פגישה ' + t + '.mp3', own: true, meta: { date, modified: date, manual: true } });
+  enqueue({ path: p, name: 'פגישה ' + t + '.mp3', own: true, meta: { date, modified: date, manual: true, meet: meetOf(p, last, String(plain || t)) } });
 }
 
 /* ================= מצב והגדרות ================= */
@@ -413,12 +416,12 @@ const API = {
   bell(o) { return bellAct(o.what, o.k); },
   bellSize(h) { h = Math.max(110, Math.min(560, Math.ceil(Number(h) || 0))); if (h !== bellH) { bellH = h; if (bell) drawBell(false); } },
   recorder() { recorder(); },
-  recStart() { recFile = path.join(recDir(), Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.mp3'); fs.writeFileSync(recFile, ''); return recFile; },
+  recStart(o) { recFile = path.join(recDir(), Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '.mp3'); fs.writeFileSync(recFile, ''); meet = o && o.next && meet ? { mid: meet.mid, part: meet.part + 1 } : { mid: 'pc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), part: 1 }; S.set({ meets: { ...S.get('meets', {}), [recFile]: meet } }); return recFile; },
   recChunk(u8) { if (!recFile) return false; fs.appendFileSync(recFile, Buffer.from(u8)); return true; },
-  recSave(o) { const p = recFile; if (!p) return; recFile = null; recUpload(p, o.title, o.date); if (o.next) return API.recStart(); },
-  recDrop() { const p = recFile; recFile = null; if (p) fs.promises.unlink(p).catch(() => { }); },
+  recSave(o) { const p = recFile; if (!p) return; recFile = null; recUpload(p, o.title, o.date, !o.next, o.plain); if (o.next) return API.recStart({ next: true }); },
+  recDrop() { const p = recFile; recFile = null; if (p) meetOf(p); if (p) fs.promises.unlink(p).catch(() => { }); },
   recClose() { if (rec) rec.close(); },
-  orphan(o) { const x = orphans().find(y => y.path === o.path); if (!x) return status(); if (o.del) fs.unlinkSync(x.path); else recUpload(x.path, o.title || 'שלא הסתיימה', x.date); return status(); },
+  orphan(o) { const x = orphans().find(y => y.path === o.path); if (!x) return status(); if (o.del) { fs.unlinkSync(x.path); meetOf(x.path); } else recUpload(x.path, o.title || 'שלא הסתיימה', x.date, true); return status(); },
   async clip() { const t = String(await clipboard.readText()); return /https:\/\/script\.google\.com\/\S+\/exec/.test(t) && /\b[0-9a-f]{64}\b/i.test(t) ? t : ''; },
   clipClear() { clipboard.clear(); },
   update() { if (!au) return { state: 'none' }; if (upd.state === 'ready' || upd.state === 'down') return upd; return au.checkForUpdates().then(() => upd, () => ({ state: 'err' })); },
