@@ -221,6 +221,7 @@ function start(){
   if(cached){ mountUi(cached); refreshUi(false); }
   else { screen('sLoad'); refreshUi(true); }
   recConn();
+  remCheck();
   rawCall("__hello").then(function(h){ HELLO = h; save('cs_hello', h); paintLoad(); checkUpdate(false); }, function(){});
 }
 
@@ -323,6 +324,19 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden &&
 window.appTtsVoices = function(){ if(!rec()||!rec().voices) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().voices(); };
 window.appTtsSpeak = function(text, o){ o=o||{}; if(!rec()||!rec().speak) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().speak({ text: String(text||''), voice: o.voice||'', rate: +o.rate||1, pitch: +o.pitch||1 }); };
 window.appHaptic = function(k){ try { var r=rec(); if(r&&r.haptic) r.haptic({ kind: k==='no'?'no':'ok' }).catch(function(){}); } catch(_){} };
+/* תזכורות למשימות לפי שעה: המסך שולח את הרשימה, והאפליקציה קובעת שעון מעורר (Remind.java) */
+window.appRemind = function(list, hold){ return rec() ? rec().remSet({ list: list || [], hold: hold || [] }) : Promise.reject(new Error('no plugin')); };
+window.appRemindAsk = function(open){ return rec() ? rec().remAsk({ open: !!open }) : Promise.reject(new Error('no plugin')); };
+function remCheck(){
+  if(!rec() || !rec().remOpened) return;
+  rec().remOpened().then(function(r){
+    if(!r) return;
+    if(r.dirty) try{ frame.contentWindow.load(); }catch(e){}
+    if(!r.row) return;
+    var n = 0, go = function(){ var ok = false; try{ ok = frame.contentWindow.x62Go(r.row); }catch(e){} if(!ok && n++ < 60) setTimeout(go, 500); };
+    go();
+  }, function(){});
+}
 window.appVoice = function(){ if(!rec()) return Promise.reject(new Error('צריך גרסה חדשה של האפליקציה')); return rec().listen({ lang: 'he-IL' }).then(function(r){ return r && r.text || ''; }); };
 window.recNotify = function(){ recConn(); rec().setNotify({ on: !(window.REC && window.REC.notify) }).then(recPaint, recErr); };
 /* העלאה ידנית של קובץ הקלטה אחד – למשל הקלטה ישנה שהעתקת לטלפון */
@@ -431,6 +445,7 @@ if(Cap.App){
   });
   Cap.App.addListener('pause', function(){ HIDDEN_AT = Date.now(); });
   Cap.App.addListener('resume', function(){
+    remCheck();
     // חזרה אחרי יותר מדקה – מרעננים את הנתונים
     if(HIDDEN_AT && Date.now() - HIDDEN_AT > 60000){ try{ frame.contentWindow.load(); }catch(e){} }
   });
