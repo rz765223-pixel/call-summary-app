@@ -37,6 +37,20 @@ if (!m.includes('CallEndReceiver'))
 // הכתבה קולית: מותר לפנות לשירות הדיבור של גוגל (אנדרואיד 11+)
 if (!m.includes('RECOGNIZE_SPEECH'))
   m = m.replace('</manifest>', `    <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>\n</manifest>`);
+// מכשיר מסונן (נטפרי וכדומה): לכבד גם תעודת סינון שהותקנה במכשיר. בלי זה אנדרואיד 7+ חוסם את החיבור לשרת מאחורי הסינון
+fs.mkdirSync('android/app/src/main/res/xml', { recursive: true });
+fs.writeFileSync('android/app/src/main/res/xml/network_security_config.xml', `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+`);
+if (!m.includes('networkSecurityConfig'))
+  m = m.replace('<application', '<application\n        android:networkSecurityConfig="@xml/network_security_config"');
 fs.writeFileSync(mf, m);
 const gf = 'android/app/build.gradle';
 let g = fs.readFileSync(gf, 'utf8');
