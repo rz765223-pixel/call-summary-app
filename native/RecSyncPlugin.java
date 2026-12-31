@@ -78,7 +78,8 @@ public class RecSyncPlugin extends Plugin {
     @PluginMethod public void pickFolder(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, i, "folderPicked");
+        try { startActivityForResult(call, i, "folderPicked"); }
+        catch (Exception e) { call.reject("בחירת תיקייה חסומה במכשיר הזה. צריך לבקש מספק הסינון לאפשר את אפליקציית \"קבצים\"."); }
     }
 
     @ActivityCallback private void folderPicked(PluginCall call, ActivityResult result) {
@@ -141,7 +142,8 @@ public class RecSyncPlugin extends Plugin {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Android/media")); } catch (Exception ignored) { }
-        startActivityForResult(call, i, "waFolderPicked");
+        try { startActivityForResult(call, i, "waFolderPicked"); }
+        catch (Exception e) { call.reject("בחירת תיקייה חסומה במכשיר הזה. צריך לבקש מספק הסינון לאפשר את אפליקציית \"קבצים\"."); }
     }
 
     @ActivityCallback private void waFolderPicked(PluginCall call, ActivityResult result) {
@@ -295,6 +297,8 @@ public class RecSyncPlugin extends Plugin {
         call.resolve(o);
     }
 
+    private void say(String t) { android.widget.Toast.makeText(getContext().getApplicationContext(), t, android.widget.Toast.LENGTH_LONG).show(); }
+
     /** הורדת גרסה חדשה (APK) והפעלת מסך ההתקנה של אנדרואיד – בלי דפדפן */
     @PluginMethod public void downloadApk(PluginCall call) {
         String url = call.getString("url", "");
@@ -311,10 +315,11 @@ public class RecSyncPlugin extends Plugin {
                 if (in.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
                 try { c.unregisterReceiver(this); } catch (Exception ignored) { }
                 Uri u = dm.getUriForDownloadedFile(id);
-                if (u == null) return;
+                if (u == null) { say("ההורדה של הגרסה החדשה נכשלה. ייתכן שהסינון במכשיר חוסם אותה."); return; }
                 Intent inst = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { c.startActivity(inst); } catch (Exception ignored) { }
+                try { c.startActivity(inst); }
+                catch (Exception e) { say("ההתקנה חסומה במכשיר הזה. צריך לבקש מספק הסינון לאשר את העדכון."); }
             }
         };
         android.content.IntentFilter f = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
