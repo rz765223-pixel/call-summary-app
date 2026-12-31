@@ -48,7 +48,10 @@ public class RecSyncPlugin extends Plugin {
         // בכל פתיחה של האפליקציה: אם ההעלאה פעילה – בדיקה מיידית
         try {
             android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
-            if (p.getBoolean("enabled", false) || p.getBoolean("notify", false) || p.getBoolean("wa", false)) { schedule(getContext()); now(getContext()); }
+            takeRow(getActivity().getIntent());
+            Remind.ring(getContext());
+            // גם בלי העלאת הקלטות: תזכורות שנקבעו במכשיר אחר מגיעות ברקע
+            if (p.getString("url", null) != null || p.getBoolean("enabled", false) || p.getBoolean("notify", false) || p.getBoolean("wa", false)) { schedule(getContext()); now(getContext()); }
         } catch (Throwable t) { android.util.Log.e("RecSync", "load", t); }
     }
 
@@ -194,7 +197,7 @@ public class RecSyncPlugin extends Plugin {
         }
         ed.apply();
         if (on) { schedule(getContext()); now(getContext()); }
-        else if (!p.getBoolean("notify", false)) { WorkManager.getInstance(getContext()).cancelUniqueWork("recsync"); }
+        else if (!p.getBoolean("notify", false) && p.getString("url", null) == null) { WorkManager.getInstance(getContext()).cancelUniqueWork("recsync"); }
         resolveStatus(call);
     }
 
@@ -208,7 +211,7 @@ public class RecSyncPlugin extends Plugin {
             if (android.os.Build.VERSION.SDK_INT >= 33 && getPermissionState("notif") != PermissionState.GRANTED) {
                 requestPermissionForAlias("notif", call, "notifDone"); return;
             }
-        } else if (!p.getBoolean("enabled", false)) WorkManager.getInstance(getContext()).cancelUniqueWork("recsync");
+        } else if (!p.getBoolean("enabled", false) && p.getString("url", null) == null) WorkManager.getInstance(getContext()).cancelUniqueWork("recsync");
         resolveStatus(call);
     }
 
@@ -339,5 +342,49 @@ public class RecSyncPlugin extends Plugin {
             } catch (Exception ignored) { }
         });
         call.resolve();
+    }
+
+    /* ===== תזכורות למשימות לפי שעה (Remind) ===== */
+    private String remRow = "";
+    private void takeRow(Intent i) {
+        String r = i == null ? null : i.getStringExtra("remRow");
+        if (r != null && !r.isEmpty()) { remRow = r; i.removeExtra("remRow"); }
+    }
+    @Override protected void handleOnNewIntent(Intent i) { super.handleOnNewIntent(i); takeRow(i); }
+
+    private JSObject remState() {
+        JSObject o = new JSObject();
+        o.put("notif", androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        o.put("exact", Remind.exact(getContext()));
+        return o;
+    }
+    /** כל התזכורות הפתוחות, מהמסך. hold = משימות עם שינוי שעוד לא נשלח לשרת */
+    @PluginMethod public void remSet(PluginCall call) {
+        try {
+            org.json.JSONArray l = call.getArray("list"), h = call.getArray("hold");
+            Remind.set(getContext(), l == null ? new org.json.JSONArray() : l, h == null ? new org.json.JSONArray() : h);
+            call.resolve(remState());
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    /** הרשאות: בקשה של אנדרואיד, או (open) מסך ההגדרות המתאים */
+    @PluginMethod public void remAsk(PluginCall call) {
+        boolean open = Boolean.TRUE.equals(call.getBoolean("open", false)), notif = Boolean.TRUE.equals(remState().getBool("notif"));
+        if (!notif && !open && android.os.Build.VERSION.SDK_INT >= 33) { requestPermissionForAlias("notif", call, "remDone"); return; }
+        if (open) try {
+            Intent i = !notif && android.os.Build.VERSION.SDK_INT >= 26
+                ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+                : !Remind.exact(getContext()) ? new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName()))
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            getContext().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) { }
+        call.resolve(remState());
+    }
+    @PermissionCallback private void remDone(PluginCall call) { Remind.ring(getContext()); call.resolve(remState()); }
+    /** האם נפתחנו מלחיצה על תזכורת (row), והאם "בוצע" בהתראה שינה משהו בשרת (dirty) */
+    @PluginMethod public void remOpened(PluginCall call) {
+        android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
+        JSObject o = new JSObject(); o.put("row", remRow); o.put("dirty", p.getBoolean("remDirty", false));
+        remRow = ""; p.edit().putBoolean("remDirty", false).apply();
+        call.resolve(o);
     }
 }
