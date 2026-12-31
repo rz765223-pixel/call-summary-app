@@ -84,6 +84,8 @@ public class RecSyncCore {
 
     /** ריצה אחת ברקע: העלאת הקלטות (אם פעילה) ואז התראות על שיחות שסוכמו (אם פעילות). */
     static void runAll(Context c) {
+        try { Remind.flush(c); } catch (Exception ignored) { }
+        try { Remind.sync(c); } catch (Exception ignored) { }
         try { run(c); } catch (Exception ignored) { }
         try { waSend(c); } catch (Exception ignored) { }
         try { news(c); } catch (Exception ignored) { }
