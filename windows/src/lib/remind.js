@@ -14,4 +14,11 @@ function merge(server, local, hold) {
 /** מה שסומן "בוצע" לא חוזר, גם אם הרשימה שהגיעה עוד לא יודעת על זה */
 const without = (list, done) => list.filter(o => !done[key(o)]);
 function prune(m, now) { for (const k of Object.keys(m)) if (now - m[k] > KEEP) delete m[k]; }
-module.exports = { SNOOZE, key, at, due, merge, without, prune };
+/** שעות שקט מ"צלצול והקראה" (כמו native/Quiet.java). בלילה תזכורות מצלצלות אם נבחר כך, ובשבת אף פעם לא */
+function hush(o, d, reminder) {
+  const m = d.getHours() * 60 + d.getMinutes(), w = d.getDay(), min = (s, x) => { const p = /^(\d+):(\d+)$/.exec(s || ''); return p ? p[1] * 60 + +p[2] : x; };
+  if (o.sat && (w === 5 && m >= min(o.sf, 900) || w === 6 && m < min(o.st, 1200))) return true;
+  if (!o.night || reminder && o.remNight !== false) return false;
+  const a = min(o.nf, 1320), b = min(o.nt, 420); return a > b ? m >= a || m < b : m >= a && m < b;
+}
+module.exports = { hush, SNOOZE, key, at, due, merge, without, prune };

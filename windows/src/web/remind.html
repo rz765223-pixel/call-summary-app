@@ -16,7 +16,7 @@ B.on(function(n, d){ if (n !== 'bell') return;
     return '<div class="r"><small>תזכורת ל-' + t + (o.n ? ' · ' + E(o.n) : '') + '</small><b>' + E(o.t) + '</b><div class="g" data-k="' + k + '">' +
       (String(o.r)[0] === '-' ? '' : '<button class="p" data-w="done">בוצע</button>') + '<button data-w="later">עוד 10 דקות</button>' + (o.p ? '<button data-w="call">התקשר</button>' : '') + '<button data-w="open">פתיחה</button><button data-w="close">סגירה</button></div></div>'; }).join('');
   B.call('bellSize', m.offsetHeight + 24);
-  if (d.ring){ var a = document.getElementById('a'), i = 0; a.onended = function(){ if (++i < 2) a.play().catch(function(){}); }; a.currentTime = 0; a.play().catch(function(){}); }
+  if (d.ring && !d.mute){ var a = document.getElementById('a'), i = 0; a.onended = function(){ if (++i < 2) a.play().catch(function(){}); }; a.currentTime = 0; a.play().catch(function(){}); }
 });
 m.addEventListener('click', function(ev){ var b = ev.target.closest('[data-w]'); if (b) B.call('bell', { what: b.dataset.w, k: b.parentNode.dataset.k }); });
 </script></body></html>

@@ -173,9 +173,11 @@ async function post(fn, args, ms) {
   if (!j.ok) { const e = new Error(j.err || 'שגיאה'); e.server = true; e.auth = !!j.auth; throw e; }
   return j.r;
 }
+/** בלי צליל: שעות שקט, שבת, ובזמן הקלטת פגישה */
+const quiet = reminder => !!recFile || R.hush(S.get('sound', {}), new Date(), reminder);
 function toast(title, body, fn) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body: body || '', icon }); if (fn) n.on('click', fn);
+  const n = new Notification({ title, body: body || '', icon, silent: quiet(false) }); if (fn) n.on('click', fn);
   live.add(n); const off = () => live.delete(n); n.on('close', off); n.on('failed', (e, er) => { log('notification', er); off(); }); n.show();
 }
 const live = new Set();   // בלי זה Windows "שוכח" את ההתראה, ולחיצה עליה לא עושה כלום
@@ -220,14 +222,15 @@ function tick() {
 }
 /** חלון תזכורת קטן מעל כל החלונות, בפינה. נשאר עד שמגיבים */
 function drawBell(ring) {
+  const mute = quiet(true);
   const on = S.get('remOn', []);
   if (!on.length) { if (bell) bell.close(); return; }
   const a = screen.getPrimaryDisplay().workArea, w = 440, h = Math.min(a.height - 40, bellH);
   const pos = { x: a.x + a.width - w - 16, y: a.y + a.height - h - 16, width: w, height: h };
-  if (bell) { bell.setBounds(pos); bell.webContents.send('ev', 'bell', { on, ring }); if (ring) bell.showInactive(); return; }
+  if (bell) { bell.setBounds(pos); bell.webContents.send('ev', 'bell', { on, ring, mute }); if (ring) bell.showInactive(); return; }
   bell = new BrowserWindow({ ...pos, show: false, frame: false, maximizable: false, minimizable: false, alwaysOnTop: true, skipTaskbar: true, title: 'תזכורת', icon, backgroundColor: '#ffffff', webPreferences: prefs() });
   bell.setAlwaysOnTop(true, 'screen-saver'); guard(bell);
-  bell.webContents.on('did-finish-load', () => { bell.webContents.send('ev', 'bell', { on: S.get('remOn', []), ring }); bell.showInactive(); });
+  bell.webContents.on('did-finish-load', () => { bell.webContents.send('ev', 'bell', { on: S.get('remOn', []), ring, mute }); bell.showInactive(); });
   bell.on('closed', () => { bell = null; });
   bell.loadURL(ORIGIN + 'remind.html');
 }
@@ -412,6 +415,7 @@ const API = {
   },
   clearFailed() { S.set({ failed: [] }); return status(); },
   retryFailed() { const f = S.get('failed', []); S.set({ failed: [] }); f.forEach(x => enqueue(x)); return status(); },
+  sound(o) { S.set({ sound: o || {} }); },
   remSet(o) { setReminders(o.list || [], o.hold || []); return { notif: true, exact: true }; },
   bell(o) { return bellAct(o.what, o.k); },
   bellSize(h) { h = Math.max(110, Math.min(560, Math.ceil(Number(h) || 0))); if (h !== bellH) { bellH = h; if (bell) drawBell(false); } },

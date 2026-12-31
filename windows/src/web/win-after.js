@@ -10,6 +10,7 @@
   /* ---------- קישורים, קול, תזכורות ---------- */
   window.appOpen = function(u){ if (u) B.call('open', String(u)).catch(fail); };
   window.appRemind = function(list, hold){ return B.call('remSet', { list: list || [], hold: hold || [] }); };
+  window.appSound = function(o){ return B.call('sound', o); };   // שעות שקט ושבת חלות גם על התזכורות וההתראות כאן
   window.appRemindAsk = function(){ return Promise.resolve({ notif: true, exact: true }); };
   // קול חינמי של Windows, רק אם מותקן קול עברי. בלי זה הציפור מדברת בקול של השרת
   W.tts = function(){

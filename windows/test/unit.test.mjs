@@ -6,6 +6,11 @@ test('תזכורת מצלצלת פעם אחת, שוב אחרי דחייה, ול�
   assert.deepEqual(R.due(l, {}, {}, now), [a]); const shown = { [R.key(a)]: a.w }; assert.equal(R.due(l, shown, {}, now).length, 0);
   const sn = { [R.key(a)]: now + 6e5 }; assert.equal(R.due(l, shown, sn, now).length, 0); assert.deepEqual(R.due(l, shown, sn, now + 6e5).map(x => x.r), ['5', '6']);
 });
+test('שעות שקט ושבת', () => {
+  const s = { night: true, nf: '22:00', nt: '07:00', sat: true, sf: '15:00', st: '20:00', remNight: true }, d = (day, h) => new Date(2027, 0, 3 + day, h);   // 3.1.2027 = יום ראשון
+  assert.ok(R.hush(s, d(1, 23))); assert.ok(R.hush(s, d(1, 6))); assert.ok(!R.hush(s, d(1, 12))); assert.ok(!R.hush(s, d(1, 23), true)); assert.ok(R.hush({ ...s, remNight: false }, d(1, 23), true));
+  assert.ok(R.hush(s, d(5, 16), true)); assert.ok(R.hush(s, d(6, 12), true)); assert.ok(!R.hush(s, d(6, 21), true)); assert.ok(!R.hush(s, d(5, 12))); assert.ok(!R.hush({}, d(6, 12)));
+});
 test('רשימה מהשרת לא דורסת שינוי שעוד לא נשלח', () => {
   const m = R.merge([o(5, 'א', 1), o(6, 'ב', 2)], [o(5, 'א', 9, '050'), o(6, 'ב', 2, '051'), o(-3, 'חדש', 4)], ['5']);
   assert.deepEqual(m.map(x => [x.r, x.w, x.p]), [['6', 2, '051'], ['5', 9, '050'], ['-3', 4, '']]);
