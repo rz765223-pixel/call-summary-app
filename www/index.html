@@ -334,7 +334,7 @@ if(rec() && rec().ringer){
 }
 /* פגישה: ההקלטה נעשית באפליקציה עצמה (Meet.java), והמסך רק מציג ושולח פקודות. op: state, start, pause, stop, meta, del, send */
 if(rec() && rec().meetState) window.appMeetRec = function(op, o){
-  var f = { state: 'meetState', start: 'meetStart', pause: 'meetPause', stop: 'meetStop', meta: 'meetMeta', del: 'meetDelete', send: 'meetSend' }[op];
+  var f = { state: 'meetState', start: 'meetStart', pause: 'meetPause', stop: 'meetStop', meta: 'meetMeta', calls: 'meetCalls', del: 'meetDelete', send: 'meetSend' }[op];
   if(op === 'start' || op === 'stop') recConn();
   return rec()[f](o || {});
 };
