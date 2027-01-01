@@ -109,9 +109,34 @@ public class Meet extends Service {
     }
     static double length(File f) { return f.length() / (BITS / 8.0); }   // הערכה, רק לתצוגה
 
+    /* ===== שיחות בזמן פגישה =====
+       "quiet": כל זמן שהפגישה רצה הטלפון במצב "נא לא להפריע" (רק שעון מעורר מצלצל). "in": הכול כרגיל, וצלצול לא עוצר את ההקלטה.
+       המצב הקודם חוזר בהשהיה, בסיום, וגם אם האפליקציה נסגרה באמצע (בבדיקה הבאה ברקע או בפתיחה). */
+    static boolean wantQuiet(Context c) { return "quiet".equals(RecSyncCore.prefs(c).getString("meetCalls", "in")); }
+    static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
+    static boolean mayQuiet(Context c) { try { return nm(c).isNotificationPolicyAccessGranted(); } catch (Exception e) { return false; } }
+    /** מה לעשות עכשיו (נבדק בנפרד). set = כבר השתקנו בעצמנו. מחזיר 1 להשתיק, -1 להחזיר, 0 כלום.
+        אם המשתמש כבר במצב שקט משלו לא נוגעים, כדי שלא נשאיר אותו דלוק או כבוי בטעות */
+    static int hushWhat(boolean on, boolean want, boolean may, boolean set, int filter) {
+        if (on && want && may) return set || filter > NotificationManager.INTERRUPTION_FILTER_ALL ? 0 : 1;
+        return set ? -1 : 0;
+    }
+    static synchronized void hush(Context c, boolean on) {
+        try {
+            SharedPreferences p = RecSyncCore.prefs(c); int f = nm(c).getCurrentInterruptionFilter(), w = hushWhat(on, wantQuiet(c), mayQuiet(c), p.getBoolean("meetDnd", false), f);
+            if (w > 0) { p.edit().putBoolean("meetDnd", true).commit(); nm(c).setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS); }
+            else if (w < 0) {
+                // באנדרואיד 15 ומעלה זה מכבה רק את מה שהאפליקציה הדליקה. לפני כן: רק אם המצב עדיין שלנו
+                if (mayQuiet(c) && (Build.VERSION.SDK_INT >= 35 || f == NotificationManager.INTERRUPTION_FILTER_ALARMS)) nm(c).setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+                p.edit().putBoolean("meetDnd", false).apply();
+            }
+        } catch (Exception e) { android.util.Log.e("Meet", "hush", e); }
+    }
+
     /* ===== פקודות מהמסך ===== */
     static JSONObject state(Context c) throws Exception {
-        Meet s = live; JSONObject o = new JSONObject(); JSONArray a = new JSONArray();
+        Meet s = live; JSONObject o = new JSONObject(); JSONArray a = new JSONArray(); hush(c, s != null);
+        o.put("calls", wantQuiet(c) ? "quiet" : "in").put("dnd", mayQuiet(c));
         for (JSONObject m : all(c)) {
             if ("del".equals(m.optString("st"))) continue;
             JSONObject x = new JSONObject();
@@ -151,6 +176,7 @@ public class Meet extends Service {
     /* ===== העלאה (רצה ב-RecSyncCore.runAll, ותוך כדי הקלטה) ===== */
     static void flush(Context c) {
         synchronized (SEND) {
+            if (live == null) hush(c, false);
             SharedPreferences p = RecSyncCore.prefs(c); String url = p.getString("url", null), key = p.getString("key", null); if (url == null || key == null) return;
             for (JSONObject m : all(c)) {
                 String mid = m.optString("mid"); File d = dir(c, mid);
@@ -179,7 +205,7 @@ public class Meet extends Service {
 
     /* ===== השירות עצמו ===== */
     String mid = ""; File file; MediaRecorder rec; FileOutputStream out; PowerManager.WakeLock wake;
-    long from, acc; volatile boolean muted; double muteAt = -1; long size, sizeAt, saved, pushed;
+    long from, acc; volatile boolean muted, hold; double muteAt = -1; long holdAt, holdBad; long size, sizeAt, saved, pushed;
     final Handler h = new Handler(Looper.getMainLooper());
 
     double sec() { return (acc + (rec == null ? 0 : SystemClock.elapsedRealtime() - from)) / 1000.0; }
@@ -190,20 +216,22 @@ public class Meet extends Service {
         String a = i == null ? "" : String.valueOf(i.getAction()), m = i == null ? null : i.getStringExtra("mid");
         try {
             if ((START.equals(a) || RESUME.equals(a)) && m != null) {
-                if (rec != null && !m.equals(mid)) close("pause");
+                if (on() && !m.equals(mid)) close("pause");
                 mid = m; note(true);                             // חייב לבוא מיד, לפני כל דבר אחר
-                if (rec == null) open();
-            } else if (PAUSE.equals(a)) { if (rec != null) close("pause"); }
-            else if (STOP.equals(a)) { String x = mid.isEmpty() ? m : mid; if (rec != null) close("pause"); if (x != null) finish(this, x); }
+                if (!on()) open();
+            } else if (PAUSE.equals(a)) { if (on()) close("pause"); }
+            else if (STOP.equals(a)) { String x = mid.isEmpty() ? m : mid; if (on()) close("pause"); if (x != null) finish(this, x); }
         } catch (Exception e) {
             android.util.Log.e("Meet", a, e);
             try { if (!mid.isEmpty()) edit(this, mid, x -> { x.put("st", "pause"); x.put("cut", true); x.put("err", "ההקלטה לא נפתחה: " + e.getMessage()); }); } catch (Exception ignored) { }
             release();
         }
-        if (rec == null) { live = null; bye(); }
+        if (!on()) { live = null; bye(); }
         return START_NOT_STICKY;
     }
-    private void bye() { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true); stopSelf(); }
+    /** הפגישה רצה: מקליטה, או מחכה שהמיקרופון יתפנה */
+    private boolean on() { return rec != null || hold; }
+    private void bye() { hush(getApplicationContext(), false); if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true); stopSelf(); }
 
     @SuppressWarnings("deprecation")
     private void open() throws Exception {
@@ -217,7 +245,7 @@ public class Meet extends Service {
         r.setOutputFile(out.getFD());
         r.setOnErrorListener((x, w, e) -> h.post(this::again));
         rec = r; r.prepare(); r.start();
-        from = SystemClock.elapsedRealtime(); size = -1; sizeAt = from; muted = false; muteAt = -1; live = this;
+        from = SystemClock.elapsedRealtime(); size = -1; sizeAt = from; muted = false; muteAt = -1; hold = false; live = this; hush(this, true);
         if (wake == null) { wake = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bizmind:meet"); wake.setReferenceCounted(false); }
         wake.acquire(MAX_MS + 600_000L);
         edit(this, mid, x -> { x.put("st", "rec"); x.remove("cut"); x.remove("err"); });
@@ -241,20 +269,32 @@ public class Meet extends Service {
         h.postDelayed(this::tick, 2000);
     }
     private void gap(double to) throws Exception { double a = muteAt; muteAt = -1; if (a >= 0 && to - a > 3) edit(this, mid, x -> x.getJSONArray("gaps").put(new JSONArray().put(Math.round(a)).put(Math.round(to)))); }
-    /** המיקרופון נעצר מעצמו: פותחים אותו שוב וממשיכים באותו קובץ */
+    /** זמן שלא נכנס לקובץ בכלל: [מקום בהקלטה, מקום בהקלטה, כמה שניות עברו] */
+    private void held(long t) throws Exception { long k = Math.round((SystemClock.elapsedRealtime() - t) / 1000.0), a = Math.round(acc / 1000.0); if (k > 3) edit(this, mid, x -> x.getJSONArray("gaps").put(new JSONArray().put(a).put(a).put(k))); }
+    private boolean talking() { int m = ((AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode(); return m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION; }
+    /** המיקרופון נעצר מעצמו: פותחים אותו שוב וממשיכים באותו קובץ.
+        אם הוא תפוס (למשל שיחת טלפון שענו לה) הפגישה לא נסגרת: מנסים שוב כל כמה שניות, כל זמן השיחה, ועוד 10 דקות אחריה */
     private void again() {
-        if (rec == null) return;
-        try { close("rec"); open(); } catch (Exception e) {
-            android.util.Log.e("Meet", "again", e); release();
-            try { edit(this, mid, x -> { x.put("st", "pause"); x.put("cut", true); x.put("err", "ההקלטה נעצרה: " + e.getMessage()); }); } catch (Exception ignored) { }
+        if (!on()) return;
+        try {
+            if (rec != null) close("rec");
+            long t = holdAt; boolean was = hold; open();
+            if (was) held(t);
+        } catch (Exception e) {
+            android.util.Log.e("Meet", "again", e); release(); long now = SystemClock.elapsedRealtime();
+            if (!hold) { hold = true; holdAt = now; holdBad = now; }
+            if (talking()) holdBad = now;
+            if (now - holdBad < 600_000L) { live = this; muted = true; muteAt = -1; note(false); h.postDelayed(this::again, 4000); return; }
+            hold = false; muted = false;
+            try { edit(this, mid, x -> { x.put("st", "pause"); x.put("cut", true); x.put("err", "המיקרופון לא התפנה: " + e.getMessage()); }); } catch (Exception ignored) { }
             live = null; bye();
         }
     }
     private void close(String st) throws Exception {
-        double s = sec(); if (muted) gap(s); muted = false;
+        double s = sec(); if (hold) held(holdAt); else if (muted) gap(s); muted = false; hold = false;
         release(); acc = Math.round(s * 1000);
         edit(this, mid, x -> { x.put("sec", s); x.put("st", st); });
-        if (!"rec".equals(st)) live = null;
+        if (!"rec".equals(st)) { live = null; hush(getApplicationContext(), false); }
     }
     private void release() {
         h.removeCallbacksAndMessages(null);
@@ -263,21 +303,21 @@ public class Meet extends Service {
         if (out != null) { try { out.getFD().sync(); } catch (Exception ignored) { } try { out.close(); } catch (Exception ignored) { } out = null; }
         if (wake != null && wake.isHeld()) wake.release();
     }
-    @Override public void onDestroy() { if (rec != null) try { close("pause"); } catch (Exception ignored) { } if (live == this) live = null; super.onDestroy(); }
+    @Override public void onDestroy() { if (on()) try { close("pause"); } catch (Exception ignored) { } if (live == this) live = null; super.onDestroy(); }
 
     private PendingIntent act(String a, int code) { return PendingIntent.getService(this, code, new Intent(this, Meet.class).setAction(a).putExtra("mid", mid), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
     private void note(boolean first) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) { NotificationChannel ch = new NotificationChannel("meet1", "הקלטת פגישה", NotificationManager.IMPORTANCE_LOW); ch.setSound(null, null); nm.createNotificationChannel(ch); }
+        if (Build.VERSION.SDK_INT >= 26) { NotificationChannel ch = new NotificationChannel("meet1", "פגישה", NotificationManager.IMPORTANCE_LOW); ch.setSound(null, null); nm.createNotificationChannel(ch); }
         Intent o = getPackageManager().getLaunchIntentForPackage(getPackageName()); if (o == null) o = new Intent(this, MainActivity.class); o.putExtra("meet", mid);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, "meet1").setSmallIcon(RecSyncCore.bird(this, android.R.drawable.ic_btn_speak_now))
-                .setContentTitle(muted ? "המיקרופון תפוס בשיחת טלפון" : "פגישה מוקלטת").setContentText(muted ? "ההקלטה תמשיך לבד כשהשיחה תסתיים" : "לחיצה פותחת את הפגישה")
+                .setContentTitle("פגישה").setContentText(muted ? "ממתינה לסוף השיחה, וממשיכה לבד" : "נשמרת במכשיר")
                 .setOngoing(true).setSilent(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .setWhen(System.currentTimeMillis() - Math.round(sec() * 1000)).setShowWhen(true).setUsesChronometer(true)
+                .setShowWhen(false)                               // בלי שעון שרץ: המשתמש ביקש שההקלטה לא תורגש
                 .setContentIntent(PendingIntent.getActivity(this, 7710, o, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .addAction(android.R.drawable.ic_media_pause, "השהיה", act(PAUSE, 7711)).addAction(android.R.drawable.ic_menu_save, "סיום וסיכום", act(STOP, 7712));
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
-        if (!first) { if (rec != null) nm.notify(NOTE, b.build()); return; }
+        if (!first) { if (on()) nm.notify(NOTE, b.build()); return; }
         if (Build.VERSION.SDK_INT >= 30) startForeground(NOTE, b.build(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); else startForeground(NOTE, b.build());
     }
     static boolean allowed(Context c) { return c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }

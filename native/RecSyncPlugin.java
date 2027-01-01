@@ -416,7 +416,7 @@ public class RecSyncPlugin extends Plugin {
             Context c = getContext();
             if (Meet.live != null) { meetBack(call, Meet.live.mid); return; }
             if (android.os.Build.VERSION.SDK_INT >= 33 && !Boolean.TRUE.equals(remState().getBool("notif")) && !RecSyncCore.prefs(c).getBoolean("meetAsk", false)) {
-                RecSyncCore.prefs(c).edit().putBoolean("meetAsk", true).apply(); requestPermissionForAlias("notif", call, "meetMic"); return;   // כדי שיופיע "פגישה מוקלטת" בשורת ההתראות
+                RecSyncCore.prefs(c).edit().putBoolean("meetAsk", true).apply(); requestPermissionForAlias("notif", call, "meetMic"); return;   // כדי שאפשר יהיה לסיים גם משורת ההתראות
             }
             String mid = call.getString("mid", ""); boolean again = mid != null && !mid.isEmpty();
             if (!again) mid = Meet.create(c, call.getData());
@@ -427,6 +427,14 @@ public class RecSyncPlugin extends Plugin {
     @PluginMethod public void meetPause(PluginCall call) {
         if (Meet.live != null) Meet.command(getContext(), Meet.PAUSE, Meet.live.mid);
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> meetBack(call, null), 400);
+    }
+    /** שיחות בזמן פגישה: v = quiet (הטלפון לא מצלצל) או in (נכנסות כרגיל). ask = לפתוח את מסך האישור של אנדרואיד אם חסר */
+    @PluginMethod public void meetCalls(PluginCall call) {
+        Context c = getContext(); String v = call.getString("v", "");
+        if ("quiet".equals(v) || "in".equals(v)) RecSyncCore.prefs(c).edit().putString("meetCalls", v).apply();
+        if (Boolean.TRUE.equals(call.getBoolean("ask", false)) && !Meet.mayQuiet(c))
+            try { getActivity().startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); } catch (Exception e) { call.reject("BLOCKED"); return; }
+        meetBack(call, null);
     }
     /** סיום: אפשר גם לפגישה מושהית או כזאת שנקטעה */
     @PluginMethod public void meetStop(PluginCall call) {
