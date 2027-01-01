@@ -1,0 +1,74 @@
+name: בניית תוכנת Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['windows/**', 'www/**', '.github/workflows/build-windows.yml']
+  push:
+    branches: [main]
+    paths: ['windows/**', 'www/**', '.github/workflows/build-windows.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: התקנה
+        run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+
+      - name: בדיקות לוגיקה
+        run: npm test
+
+      - name: בניית קובץ ההתקנה
+        run: npm run dist
+
+      - name: התקנה אמיתית ובדיקה של התוכנה המותקנת
+        timeout-minutes: 8
+        run: |
+          ./dist/BizMind-Setup.exe /S
+          EXE="$(cygpath "$LOCALAPPDATA")/Programs/bizmind-windows/BizMind.exe"
+          for i in $(seq 1 60); do [ -f "$EXE" ] && break; sleep 2; done
+          sleep 8; taskkill //F //IM BizMind.exe || true; sleep 2
+          BIZMIND_EXE="$(cygpath -w "$EXE")" npm run smoke
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: windows-screens-${{ github.run_number }}
+          path: windows/test-out/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows-setup-${{ github.run_number }}
+          path: windows/dist/BizMind-Setup.exe
+
+      # כתובת הורדה קבועה: Release אחד בשם windows, שהקבצים בו מתחלפים. הוא מסומן "מוקדם" כדי שלא יתפוס
+      # את releases/latest, שממנו אפליקציית האנדרואיד מגלה גרסה חדשה.
+      - name: פרסום (רק מ-main, ורק כשמספר הגרסה עלה)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          gh release view windows >/dev/null 2>&1 || gh release create windows --prerelease --latest=false --title "BizMind ל-Windows" --notes "מורידים את BizMind-Setup.exe ומפעילים."
+          OLD="$(gh release download windows -p latest.yml -O - 2>/dev/null | sed -n 's/^version: //p' | tr -d '\r' || true)"
+          if [ "$OLD" = "$V" ]; then echo "גרסה $V כבר פורסמה"; exit 0; fi
+          gh release upload windows dist/BizMind-Setup.exe dist/BizMind-Setup.exe.blockmap --clobber
+          gh release upload windows dist/latest.yml --clobber
+          gh release edit windows --prerelease --latest=false --title "BizMind ל-Windows $V"

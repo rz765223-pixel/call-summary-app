@@ -54,3 +54,21 @@ openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in release.jks -out brand/r
 ## בנייה ידנית
 
 Actions ← "בניית APK" ← Run workflow. הקובץ מופיע ב-Releases ובתוצרי הריצה.
+
+## תוכנת Windows (`windows/`)
+
+אותה מעטפת (`www/index.html`) ואותם מסכים מהשרת, בתוך Electron. `windows/scripts/prepare.mjs` מרכיב אותם יחד,
+ולכן שינוי ב-`www/` מגיע לשתי האפליקציות. החלק של Windows:
+
+| קובץ | מה הוא עושה |
+|---|---|
+| `src/main.js` | חלון, מגש המערכת, תזכורות, התראות, תור העלאה, הקלטת פגישות, עדכון אוטומטי |
+| `src/web/win-before.js` | מחליף את Capacitor/RecSync של אנדרואיד |
+| `src/web/win-after.js` | הגדרות המחשב, סרגל צד, קיצורים, גרירת קבצים |
+| `src/web/recorder.html`, `remind.html` | חלון הקלטת פגישה, חלון תזכורת |
+| `src/lib/` | לוגיקה שנבדקת לבד (`npm test`) |
+| `test/smoke.mjs` | בדיקת התוכנה כולה מול שרת דמה (`npm run smoke`) |
+
+גרסה חדשה: מעלים `version` ב-`windows/package.json` וממזגים ל-main. הבנייה מתקינה את התוכנה על Windows, בודקת אותה ומפרסמת.
+כתובת הורדה קבועה: `https://github.com/rz765223-pixel/call-summary-app/releases/download/windows/BizMind-Setup.exe`.
+תוכנה מותקנת מתעדכנת לבד מאותו מקום. קובץ ההתקנה לא חתום בתעודה מסחרית, ולכן Windows מציג אזהרה בהתקנה הראשונה.

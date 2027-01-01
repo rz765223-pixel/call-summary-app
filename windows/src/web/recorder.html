@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he"><head><meta charset="utf-8"><title>הקלטת פגישה</title>
+<style>
+:root{--a:#306573}*{box-sizing:border-box}body{margin:0;padding:20px;font:15px/1.5 "Segoe UI",system-ui,Arial,sans-serif;color:#1d1d1b;background:#fff}
+h1{font-size:20px;margin:0 0 4px}p{margin:4px 0 12px;color:#55554f}
+label{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eeede8;cursor:pointer}label input{width:18px;height:18px;accent-color:var(--a);flex:none}label small{display:block;color:#6b6b66;font-size:13px}
+input[type=text]{width:100%;font:inherit;padding:11px;border:1px solid #dcdbd5;border-radius:12px;margin-top:4px}
+button{font:600 15px "Segoe UI",system-ui,sans-serif;border:0;border-radius:12px;min-height:46px;padding:0 16px;background:#efeee9;color:#1d1d1b;cursor:pointer}button:hover{filter:brightness(.95)}button:disabled{opacity:.5}
+.p{background:var(--a);color:#fff;width:100%}.g{display:flex;gap:8px;margin-top:14px}.g button{flex:1}
+#t{font-size:44px;font-weight:600;text-align:center;direction:ltr;font-variant-numeric:tabular-nums;margin:12px 0 4px}
+.m{height:8px;border-radius:9px;background:#eef3f3;overflow:hidden;margin:4px 0 12px}.m i{display:block;height:100%;width:0;background:var(--a);transition:width .1s}
+.e{background:#f8ebe7;color:#a5442f;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}.e:empty{display:none}[hidden]{display:none!important}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#c0392b;margin-inline-end:7px}.dot.z{background:#b7b6b0}
+button:focus-visible,input:focus-visible{outline:2px solid #dea055;outline-offset:2px}
+</style></head><body>
+<section id="s1"><h1>הקלטת פגישה</h1><p>לפני שמתחילים, אומרים למשתתפים שהפגישה מוקלטת.</p>
+  <label><input type="checkbox" id="cMic" checked><span>המיקרופון שלי<small>הקול שלך, ומי שיושב איתך בחדר</small></span></label>
+  <label><input type="checkbox" id="cSys" checked><span>הקול של המחשב<small>מי שמדבר בזום, במיט או בטימס</small></span></label>
+  <button class="p" id="go" style="margin-top:16px">התחלת הקלטה</button><p style="font-size:13px;margin-top:12px">ההקלטה נשמרת במחשב תוך כדי, ונשלחת לסיכום רק כשלוחצים "סיום ושמירה".</p></section>
+<section id="s2" hidden><h1><span class="dot" id="dot"></span><span id="st">מקליט</span></h1><div id="t">0:00</div>
+  <small id="l1">המיקרופון</small><div class="m" id="b1"><i id="m1"></i></div><small id="l2">הקול של המחשב</small><div class="m" id="b2"><i id="m2"></i></div>
+  <div>עם מי, או על מה?</div><input type="text" id="title" maxlength="50" placeholder="למשל: משה כהן, הצעת מחיר">
+  <div class="g"><button id="pause">השהיה</button><button class="p" id="stop">סיום ושמירה</button></div></section>
+<section id="s3" hidden><h1>ההקלטה נשמרה ✓</h1><p>היא נשלחת עכשיו לסיכום. הסיכום והמשימות יופיעו באפליקציה, גם בטלפון, בדקות הקרובות.</p><button class="p" id="bye">סגירה</button></section>
+<div class="e" id="err" role="alert"></div>
+<script src="lame.js"></script>
+<script>
+var B = window.BizWin, $ = function(i){ return document.getElementById(i); }, X = null, PART = 85 * 60;   // 25MB לקובץ: פגישה ארוכה נשלחת בחלקים
+function err(t){ $('err').textContent = t || ''; }
+function view(n){ ['s1','s2','s3'].forEach(function(s){ $(s).hidden = s !== n; }); }
+async function begin(){
+  err(''); if (!$('cMic').checked && !$('cSys').checked){ err('צריך לבחור לפחות מקור אחד.'); return; }
+  $('go').disabled = true; var x = { st: [], sec: 0, all: 0, part: 1, t0: Date.now(), an: {} };
+  try {
+    x.ac = new AudioContext({ sampleRate: 16000 }); await x.ac.audioWorklet.addModule('pcm.js');
+    x.mix = x.ac.createGain(); x.node = new AudioWorkletNode(x.ac, 'pcm', { channelCount: 1, channelCountMode: 'explicit' });
+    var warn = '';
+    if ($('cMic').checked) try { add(x, 1, await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })); } catch(e){ warn = 'המיקרופון לא זמין. בודקים שהוא מחובר, ושבהגדרות הפרטיות של Windows מותר לתוכנות להשתמש בו.'; }
+    if ($('cSys').checked) try { var d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); d.getVideoTracks().forEach(function(t){ t.stop(); d.removeTrack(t); }); if (!d.getAudioTracks().length) throw 0; add(x, 2, d); } catch(e){ warn = (warn ? warn + ' ' : '') + 'אי אפשר להקליט את הקול של המחשב.'; }
+    if (!x.st.length) throw new Error(warn);
+    if (warn) err(warn + ' ההקלטה ממשיכה עם המקור השני.');
+    x.enc = new lamejs.Mp3Encoder(1, 16000, 32); await B.call('recStart');
+    x.mix.connect(x.node); x.node.connect(x.ac.destination);
+    x.node.port.onmessage = function(e){ if (!x.hold && !x.end) feed(x, e.data); };
+    $('b1').hidden = $('l1').hidden = !x.an[1]; $('b2').hidden = $('l2').hidden = !x.an[2];
+    X = x; view('s2'); $('title').focus(); x.iv = setInterval(tick, 120);
+  } catch(e){ off(x); err(e && e.message || 'ההקלטה לא התחילה.'); }
+  $('go').disabled = false;
+}
+function add(x, i, s){ x.st.push(s); var n = x.ac.createMediaStreamSource(s), a = x.ac.createAnalyser(); a.fftSize = 512; n.connect(a); n.connect(x.mix); x.an[i] = a;
+  s.getAudioTracks()[0].onended = function(){ if (X === x && !x.end) err(i === 1 ? 'המיקרופון התנתק. מה שהוקלט עד עכשיו שמור.' : 'הקול של המחשב הפסיק. מה שהוקלט עד עכשיו שמור.'); }; }
+function off(x){ clearInterval(x.iv); x.st.forEach(function(s){ s.getTracks().forEach(function(t){ t.stop(); }); }); if (x.ac) x.ac.close().catch(function(){}); }
+function feed(x, f){
+  var p = new Int16Array(f.length); for (var i = 0; i < f.length; i++) p[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
+  var o = x.enc.encodeBuffer(p); x.sec += f.length / 16000; x.all += f.length / 16000; if (o.length) put(x, o);
+  if (x.sec >= PART){ x.sec = 0; roll(x); }
+}
+function put(x, o){ x.q = (x.q || Promise.resolve()).then(function(){ return B.call('recChunk', new Uint8Array(o)); }).catch(function(e){ if (!x.bad){ x.bad = 1; err('אי אפשר לשמור את ההקלטה במחשב: ' + e.message); } }); }
+function name(x, more){ return ($('title').value.trim() || 'במחשב') + (more || x.part > 1 ? ' חלק ' + x.part : ''); }
+function plain(){ return $('title').value.trim() || 'במחשב'; }
+function roll(x){ var t = name(x, true), d = x.t0, pl = plain(); put(x, x.enc.flush()); x.enc = new lamejs.Mp3Encoder(1, 16000, 32); x.part++; x.t0 = Date.now(); x.q = x.q.then(function(){ return B.call('recSave', { title: t, plain: pl, date: d, next: true }); }); }
+function level(a){ if (!a) return 0; var b = new Uint8Array(a.fftSize), m = 0; a.getByteTimeDomainData(b); for (var i = 0; i < b.length; i++) m = Math.max(m, Math.abs(b[i] - 128)); return Math.min(100, m * 1.6); }
+function tick(){ var s = Math.floor(X.all), h = Math.floor(s / 3600); $('t').textContent = (h ? h + ':' + ('0' + Math.floor(s / 60) % 60).slice(-2) : Math.floor(s / 60)) + ':' + ('0' + s % 60).slice(-2);
+  $('m1').style.width = (X.hold ? 0 : level(X.an[1])) + '%'; $('m2').style.width = (X.hold ? 0 : level(X.an[2])) + '%'; }
+$('go').onclick = begin;
+$('pause').onclick = function(){ X.hold = !X.hold; $('pause').textContent = X.hold ? 'המשך' : 'השהיה'; $('st').textContent = X.hold ? 'מושהה' : 'מקליט'; $('dot').className = 'dot' + (X.hold ? ' z' : ''); };
+$('stop').onclick = async function(){ var x = X; x.end = true; $('stop').disabled = true; off(x);
+  if (x.all < 3){ await B.call('recDrop'); view('s1'); $('stop').disabled = false; err('ההקלטה קצרה מדי, ולכן לא נשמרה.'); return; }
+  put(x, x.enc.flush()); await x.q; try { await B.call('recSave', { title: name(x), plain: plain(), date: x.t0 }); err(''); view('s3'); $('bye').focus(); } catch(e){ err(e.message); } $('stop').disabled = false; };
+$('bye').onclick = function(){ B.call('recClose'); };
+</script></body></html>

@@ -5,3 +5,7 @@ assets/
 *.apk
 *.jks
 !brand/release.jks.enc
+windows/app/
+windows/build/
+windows/dist/
+windows/test-out/

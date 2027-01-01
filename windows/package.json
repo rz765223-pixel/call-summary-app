@@ -1,0 +1,44 @@
+{
+  "name": "bizmind-windows",
+  "productName": "BizMind",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BizMind for Windows",
+  "author": "BizMind",
+  "main": "src/main.js",
+  "scripts": {
+    "prepare-app": "node scripts/prepare.mjs",
+    "start": "npm run prepare-app && electron .",
+    "test": "node --test test/unit.test.mjs",
+    "smoke": "node scripts/prepare.mjs && node test/smoke.mjs",
+    "dist": "npm run prepare-app && electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.56.1"
+  },
+  "build": {
+    "appId": "com.aibiz.callsummary.windows",
+    "productName": "BizMind",
+    "electronLanguages": ["he", "en-US"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**", "app/**", "package.json"],
+    "win": { "target": ["nsis"], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "BizMind",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "BizMind-Setup.${ext}"
+    },
+    "publish": [{ "provider": "generic", "url": "https://github.com/rz765223-pixel/call-summary-app/releases/download/windows" }]
+  }
+}
