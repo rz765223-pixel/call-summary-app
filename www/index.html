@@ -327,13 +327,24 @@ window.appHaptic = function(k){ try { var r=rec(); if(r&&r.haptic) r.haptic({ ki
 /* תזכורות למשימות לפי שעה: המסך שולח את הרשימה, והאפליקציה קובעת שעון מעורר (Remind.java) */
 window.appRemind = function(list, hold){ return rec() ? rec().remSet({ list: list || [], hold: hold || [] }) : Promise.reject(new Error('no plugin')); };
 window.appRemindAsk = function(open){ return rec() ? rec().remAsk({ open: !!open }) : Promise.reject(new Error('no plugin')); };
+/* צלצול: מצב הטלפון (רגיל / רטט / שקט), והגדרות "צלצול והקראה" (Quiet.java) */
+if(rec() && rec().ringer){
+  window.appRinger = function(){ return rec().ringer(); };
+  window.appSound = function(o){ return rec().sound({ set: o || {} }); };
+}
+/* פגישה: ההקלטה נעשית באפליקציה עצמה (Meet.java), והמסך רק מציג ושולח פקודות. op: state, start, pause, stop, meta, del, send */
+if(rec() && rec().meetState) window.appMeetRec = function(op, o){
+  var f = { state: 'meetState', start: 'meetStart', pause: 'meetPause', stop: 'meetStop', meta: 'meetMeta', del: 'meetDelete', send: 'meetSend' }[op];
+  if(op === 'start' || op === 'stop') recConn();
+  return rec()[f](o || {});
+};
 function remCheck(){
   if(!rec() || !rec().remOpened) return;
   rec().remOpened().then(function(r){
     if(!r) return;
     if(r.dirty) try{ frame.contentWindow.load(); }catch(e){}
-    if(!r.row) return;
-    var n = 0, go = function(){ var ok = false; try{ ok = frame.contentWindow.x62Go(r.row); }catch(e){} if(!ok && n++ < 60) setTimeout(go, 500); };
+    if(!r.row && !r.meet) return;
+    var n = 0, go = function(){ var ok = false; try{ ok = r.meet ? frame.contentWindow.x65Go(r.meet) : frame.contentWindow.x62Go(r.row); }catch(e){} if(!ok && n++ < 60) setTimeout(go, 500); };
     go();
   }, function(){});
 }

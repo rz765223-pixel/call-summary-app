@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 @CapacitorPlugin(name = "RecSync", permissions = {
     @Permission(alias = "calllog", strings = { Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE }),
     @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+    @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO }),
     @Permission(alias = "notif", strings = { "android.permission.POST_NOTIFICATIONS" })
 })
 public class RecSyncPlugin extends Plugin {
@@ -345,10 +346,12 @@ public class RecSyncPlugin extends Plugin {
     }
 
     /* ===== תזכורות למשימות לפי שעה (Remind) ===== */
-    private String remRow = "";
+    private String remRow = "", meetId = "";
     private void takeRow(Intent i) {
         String r = i == null ? null : i.getStringExtra("remRow");
         if (r != null && !r.isEmpty()) { remRow = r; i.removeExtra("remRow"); }
+        String m = i == null ? null : i.getStringExtra("meet");
+        if (m != null && !m.isEmpty()) { meetId = m; i.removeExtra("meet"); }
     }
     @Override protected void handleOnNewIntent(Intent i) { super.handleOnNewIntent(i); takeRow(i); }
 
@@ -383,8 +386,68 @@ public class RecSyncPlugin extends Plugin {
     /** האם נפתחנו מלחיצה על תזכורת (row), והאם "בוצע" בהתראה שינה משהו בשרת (dirty) */
     @PluginMethod public void remOpened(PluginCall call) {
         android.content.SharedPreferences p = RecSyncCore.prefs(getContext());
-        JSObject o = new JSObject(); o.put("row", remRow); o.put("dirty", p.getBoolean("remDirty", false));
-        remRow = ""; p.edit().putBoolean("remDirty", false).apply();
+        JSObject o = new JSObject(); o.put("row", remRow); o.put("meet", meetId); o.put("dirty", p.getBoolean("remDirty", false));
+        remRow = ""; meetId = ""; p.edit().putBoolean("remDirty", false).apply();
         call.resolve(o);
     }
+
+    /* ===== צלצול: מצב הטלפון, והגדרות "צלצול והקראה" ===== */
+    @PluginMethod public void ringer(PluginCall call) { JSObject o = new JSObject(); o.put("mode", Quiet.ringer(getContext())); o.put("meet", Meet.live != null); call.resolve(o); }
+    @PluginMethod public void sound(PluginCall call) {
+        JSObject o = call.getObject("set");
+        RecSyncCore.prefs(getContext()).edit().putString("sound", o == null ? "{}" : o.toString()).apply(); call.resolve();
+    }
+
+    /* ===== פגישה (Meet.java) ===== */
+    private void meetBack(PluginCall call, String mid) {
+        try { JSObject o = JSObject.fromJSONObject(Meet.state(getContext())); if (mid != null) o.put("mid", mid); call.resolve(o); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    @PluginMethod public void meetState(PluginCall call) { meetBack(call, null); }
+    /** מתחיל להקליט מיד. בפעם הראשונה אנדרואיד מבקש אישור למיקרופון */
+    @PluginMethod public void meetStart(PluginCall call) {
+        if (!Meet.allowed(getContext())) { requestPermissionForAlias("mic", call, "meetMic"); return; }
+        meetGo(call);
+    }
+    @PermissionCallback private void meetMic(PluginCall call) {
+        if (Meet.allowed(getContext())) meetGo(call); else call.reject("NOMIC");
+    }
+    private void meetGo(PluginCall call) {
+        try {
+            Context c = getContext();
+            if (Meet.live != null) { meetBack(call, Meet.live.mid); return; }
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !Boolean.TRUE.equals(remState().getBool("notif")) && !RecSyncCore.prefs(c).getBoolean("meetAsk", false)) {
+                RecSyncCore.prefs(c).edit().putBoolean("meetAsk", true).apply(); requestPermissionForAlias("notif", call, "meetMic"); return;   // כדי שיופיע "פגישה מוקלטת" בשורת ההתראות
+            }
+            String mid = call.getString("mid", ""); boolean again = mid != null && !mid.isEmpty();
+            if (!again) mid = Meet.create(c, call.getData());
+            Meet.command(c, again ? Meet.RESUME : Meet.START, mid);
+            final String id = mid; new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> meetBack(call, id), 700);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    @PluginMethod public void meetPause(PluginCall call) {
+        if (Meet.live != null) Meet.command(getContext(), Meet.PAUSE, Meet.live.mid);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> meetBack(call, null), 400);
+    }
+    /** סיום: אפשר גם לפגישה מושהית או כזאת שנקטעה */
+    @PluginMethod public void meetStop(PluginCall call) {
+        String mid = call.getString("mid", "");
+        try {
+            if (Meet.live != null && Meet.live.mid.equals(mid)) Meet.command(getContext(), Meet.STOP, mid); else Meet.finish(getContext(), mid);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> meetBack(call, null), 700);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    /** שם, משתתפים ופרויקט. אפשר למלא תוך כדי ההקלטה */
+    @PluginMethod public void meetMeta(PluginCall call) {
+        try {
+            JSObject d = call.getData();
+            Meet.edit(getContext(), call.getString("mid", ""), m -> { for (String k : new String[] { "title", "people", "proj" }) if (d.has(k)) m.put(k, d.get(k)); });
+            meetBack(call, null);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    @PluginMethod public void meetDelete(PluginCall call) {
+        String mid = call.getString("mid", "");
+        if (Meet.live != null && Meet.live.mid.equals(mid)) { call.reject("קודם מסיימים את ההקלטה"); return; }
+        try { Meet.drop(getContext(), mid); meetBack(call, null); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+    @PluginMethod public void meetSend(PluginCall call) { now(getContext()); call.resolve(); }
 }

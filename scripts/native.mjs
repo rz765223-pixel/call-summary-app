@@ -18,7 +18,7 @@ if (fs.existsSync('brand/drawable/ic_stat_bird.xml')) {
 }
 const mf = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(mf, 'utf8');
-for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.READ_PHONE_STATE', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.USE_EXACT_ALARM'])
+for (const p of ['android.permission.READ_CALL_LOG', 'android.permission.READ_CONTACTS', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.READ_PHONE_STATE', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.USE_EXACT_ALARM', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.WAKE_LOCK'])
   if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
 // שירות קריאת התראות וואטסאפ (פעיל רק אחרי אישור "גישה להתראות" בהגדרות הטלפון)
 if (!m.includes('WaListener'))
@@ -45,6 +45,10 @@ if (!m.includes('.Remind"'))
             </intent-filter>
         </receiver>
     </application>`).replace('</manifest>', `    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n</manifest>`);
+// הקלטת פגישה: שירות שממשיך להקליט גם במסך כבוי וגם כשעוברים לאפליקציה אחרת
+if (!m.includes('.Meet"'))
+  m = m.replace('</application>', `        <service android:name=".Meet" android:exported="false" android:foregroundServiceType="microphone" />
+    </application>`);
 // הכתבה קולית: מותר לפנות לשירות הדיבור של גוגל (אנדרואיד 11+)
 if (!m.includes('RECOGNIZE_SPEECH'))
   m = m.replace('</manifest>', `    <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>\n</manifest>`);

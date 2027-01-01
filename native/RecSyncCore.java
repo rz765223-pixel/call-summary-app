@@ -86,6 +86,7 @@ public class RecSyncCore {
     static void runAll(Context c) {
         try { Remind.flush(c); } catch (Exception ignored) { }
         try { Remind.sync(c); } catch (Exception ignored) { }
+        try { Meet.flush(c); } catch (Exception ignored) { }
         try { run(c); } catch (Exception ignored) { }
         try { waSend(c); } catch (Exception ignored) { }
         try { news(c); } catch (Exception ignored) { }
@@ -286,7 +287,7 @@ public class RecSyncCore {
                     String who = o.optString("name", ""); if (who.isEmpty()) who = o.optString("num", "");
                     Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + o.optString("num", "")));
                     PendingIntent dp = PendingIntent.getActivity(c, 1000 + i, dial, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                    NotificationCompat.Builder b = new NotificationCompat.Builder(c, "missed2")
+                    NotificationCompat.Builder b = new NotificationCompat.Builder(c, "missed2").setSilent(Quiet.now(c))
                             .setSmallIcon(bird(c, android.R.drawable.sym_call_missed))
                             .setContentTitle("עוד לא חזרת ל" + who)
                             .setContentText("שיחה שלא נענתה. נוספה משימה \"לחזור\" לאישור.")
@@ -398,7 +399,7 @@ public class RecSyncCore {
                 String title = x.optString("title", "");
                 if (title.isEmpty()) title = "שיחה" + (who.isEmpty() ? "" : " עם " + who) + (tasks > 0 ? " · " + (tasks == 1 ? "משימה אחת חדשה" : tasks + " משימות חדשות") : "");
                 String body = x.optString("summary", "") + (tasks > 0 ? "\nלחיצה פותחת את המשימות לאישור." : "");
-                NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls2")
+                NotificationCompat.Builder b = new NotificationCompat.Builder(c, "calls2").setSilent(Quiet.now(c))
                         .setSmallIcon(bird(c, android.R.drawable.sym_action_call))
                         .setContentTitle(title).setContentText(x.optString("summary", ""))
                         .setStyle(new NotificationCompat.BigTextStyle().bigText(body))

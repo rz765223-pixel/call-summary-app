@@ -153,11 +153,16 @@ public class Remind extends BroadcastReceiver {
         int res = c.getResources().getIdentifier("bizmind_chime", "raw", c.getPackageName());
         Uri sound = res == 0 ? null : Uri.parse("android.resource://" + c.getPackageName() + "/" + res);
         long[] buzz = { 0, 400, 200, 400, 200, 600 };
+        // לפי "צלצול והקראה": בשעות השקט או בזמן הקלטת פגישה רק רטט. ואם בחרת שתזכורת תצלצל גם כשהטלפון על שקט: כמו שעון מעורר
+        JSONObject set = Quiet.get(c); boolean loud = set.optBoolean("remLoud");
+        boolean quiet = Quiet.remind(c);
+        String chan = quiet ? "remindq" : loud ? "remindl" : "remind1";
+        if (quiet) sound = null;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("remind1", "תזכורות למשימות", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel ch = new NotificationChannel(chan, quiet ? "תזכורות בשעות השקט" : loud ? "תזכורות שמצלצלות גם על שקט" : "תזכורות למשימות", NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true); ch.setVibrationPattern(buzz);
-            if (sound != null) ch.setSound(sound, new android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            if (sound == null) ch.setSound(null, null); else ch.setSound(sound, new android.media.AudioAttributes.Builder()
+                    .setUsage(loud ? android.media.AudioAttributes.USAGE_ALARM : android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
@@ -165,7 +170,7 @@ public class Remind extends BroadcastReceiver {
         long w = o.optLong("w");
         String time = new java.text.SimpleDateFormat(now - w > 20 * 3600_000L ? "d/M HH:mm" : "HH:mm", java.util.Locale.US).format(new java.util.Date(w));
         int n = id(k), code = 410000 + (n - 400000) * 4;
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, "remind1")
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, chan)
                 .setSmallIcon(RecSyncCore.bird(c, android.R.drawable.ic_popup_reminder))
                 .setContentTitle(o.optString("t"))
                 .setContentText("תזכורת ל-" + time + (who.isEmpty() ? "" : " · " + who))
@@ -173,7 +178,8 @@ public class Remind extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVibrate(buzz).setAutoCancel(true)
                 .setContentIntent(open(c, o.optString("r"), code));
-        if (sound != null) b.setSound(sound);
+        if (Quiet.still(c)) b.setSilent(true);
+        if (sound != null) { if (loud) b.setSound(sound, android.media.AudioManager.STREAM_ALARM); else b.setSound(sound); }
         if (!tel.isEmpty()) b.addAction(android.R.drawable.sym_action_call, "התקשר",
                 PendingIntent.getActivity(c, code + 1, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(tel))), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         b.addAction(android.R.drawable.ic_popup_reminder, "עוד 10 דקות", act(c, LATER, o, code + 2));
